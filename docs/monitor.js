@@ -59,3 +59,5 @@ function tab(product){
  id("tabTasks").setAttribute("aria-selected",String(!product));id("tabProducts").setAttribute("aria-selected",String(product));
 }
 id("tabTasks").onclick=()=>tab(false);id("tabProducts").onclick=()=>tab(true);
+
+if(new URLSearchParams(location.search).get("tab")==="prices")tab(true);

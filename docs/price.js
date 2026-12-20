@@ -106,12 +106,13 @@ function card(p,days) {
 }
 function render(){
   const container=id("priceResults");container.replaceChildren();observer?.disconnect();
-  if(!ready){const e=element("div",undefined,"empty");e.append(element("h2",error?"无法读取价格目录":"正在读取价格目录"),element("p",error?"请检查 docs/prices.json 或刷新。":"请稍候。"));container.append(e);return;}
+  if(!ready){const e=element("div",undefined,"empty");e.append(element("h2",error?"无法读取价格目录":"正在读取价格目录"),element("p",error?"请刷新页面，或返回概览同步云端结果。":"请稍候。"));container.append(e);return;}
   observer=new ResizeObserver(entries=>entries.forEach(e=>e.target._draw?.()));
   const q=id("productQuery").value.trim().toLowerCase(),days=Number(id("range").value),filter=id("priceFilter").value;
   const rows=items.filter(p=>(!q||p.name.toLowerCase().includes(q))&&(!filter||(filter==="alert"?p.alert_met:p.current_price===null)));
   id("productCount").textContent="显示 "+rows.length+" 个商品";
-  if(!rows.length){const e=element("div",undefined,"empty");e.append(element("h2",items.length?"没有符合条件的商品":"尚未配置追踪商品"),element("p",items.length?"请修改筛选条件。":"在仓库 config/prices.json 中添加明确商品链接、相同型号和价格锚点，然后运行 Actions。"));container.append(e);return;}
+  if(!rows.length){const e=element("div",undefined,"empty");e.append(element("h2",items.length?"没有符合条件的商品":"尚无价格追踪记录"),element("p",items.length?"请修改筛选条件。":"先在本地添加商品和商家链接，再同步并运行监控。"));
+    if(!items.length){const a=element("a","配置追踪商品 →","button-link");a.href="monitor.html?tab=prices";e.append(a);}container.append(e);return;}
   for(const p of rows)container.append(card(p,days));
 }
 for(const name of ["productQuery","range","priceFilter"])id(name).addEventListener("input",render);

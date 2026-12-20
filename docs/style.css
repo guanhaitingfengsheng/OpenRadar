@@ -58,3 +58,9 @@ footer{padding:26px 0 8px;font-size:11px;color:#7b8b80;text-align:left}
 @media(max-width:820px){:root{--sidebar:0px}main{margin:0;padding:14px 20px 15px}header{height:55px;justify-content:space-between}.brand{position:static}.nav{position:static;width:auto;display:flex;flex-direction:row;overflow:auto;border:0;background:transparent;padding:8px 0;gap:3px}.nav a{padding:10px 12px;flex-shrink:0}.nav a:before{display:none}.nav-bottom{display:none}.intro{margin-top:18px}.hero-panel{padding:24px}.hero-radar{right:-75px;opacity:.5}.hero-content{max-width:85%}}
 @media(max-width:560px){main{padding-inline:14px}.page-title{align-items:flex-start;flex-direction:column}.hero-content{max-width:100%}.hero-radar{opacity:.25}.hero-panel{padding:21px}.hero-panel h2{font-size:24px}.hero-panel p{font-size:13px}.overview-grid{grid-template-columns:1fr 1fr}.overview-grid .metric-card:last-child{grid-column:1/-1}.dashboard-grid{grid-template-columns:1fr}.settings-box{padding:16px}.compact{padding:0}.settings-footer{flex-direction:column;align-items:stretch}.control-bar .control-actions{flex-wrap:wrap}.nav a{font-size:12px}.masked-row{flex-wrap:wrap}.masked-row span{font-size:11px}.provider-presets button{flex:1}.metric-card .panel-number{font-size:29px}}
 .product-editor{padding-top:15px!important}.product-editor>summary{cursor:pointer;font-weight:650;font-size:14px;color:var(--text);margin:0}.product-editor[open]>summary{margin-bottom:16px}.monitor-tabs button{box-sizing:border-box}.monitor-card .setting-fields input:not([type=checkbox]){flex:none}
+
+.setting-section{max-width:none}
+#productConfig .field-help,#taskConfig .field-help{margin-bottom:12px!important}
+#save{margin-top:10px}
+.empty .button-link{margin-top:10px;border:1px solid var(--stroke);border-radius:8px}
+.compact .control-bar label{white-space:nowrap}

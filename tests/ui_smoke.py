@@ -37,6 +37,9 @@ def main():
                         assert page.locator("#productConfig").is_visible()
                         page.locator("#tabTasks").click()
                     page.screenshot(path=str(screenshots/(name+".png")),full_page=True)
+                page.goto(base+"/price.html")
+                page.get_by_role("link",name="配置追踪商品 →").click()
+                assert page.locator("#productConfig").is_visible()
                 page.set_viewport_size({"width":390,"height":844})
                 for name in ("control.html","settings.html","monitor.html","price.html","index.html"):
                     page.goto(base+"/"+name);page.wait_for_timeout(300)
