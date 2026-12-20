@@ -3,6 +3,9 @@ import json
 import os
 import urllib.error
 import urllib.request
+from datetime import datetime, timedelta
+from radar.clock import zone
+from radar.core import short, canonical_url
 
 
 class ProviderError(RuntimeError):
@@ -17,7 +20,13 @@ def post_json(url, payload, key=None, timeout=35):
                                  headers=headers, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=timeout) as res:
-            return json.load(res)
+            content = res.read(4 * 1024 * 1024 + 1)
+            if len(content) > 4 * 1024 * 1024:
+                raise ProviderError("服务响应过大")
+            result = json.loads(content)
+            if not isinstance(result, dict):
+                raise ProviderError("服务响应格式无效")
+            return result
     except urllib.error.HTTPError as exc:
         raise ProviderError(f"HTTP {exc.code}") from None
     except (OSError, ValueError) as exc:
@@ -36,11 +45,11 @@ def search(query, key, limit=8, time_range="month"):
     return [row for row in rows if isinstance(row, dict)]
 
 
-def classify(items, key, today):
+def classify(items, key, today, *, provider="openrouter", model=None, usage=None):
     # The model cannot visit/create links, invoke tools, or override the budget.
     # Untrusted search snippets are used only as data.
-    model = os.environ.get("OPENROUTER_MODEL", "openrouter/free")
-    if model != "openrouter/free" and not model.endswith(":free"):
+    model = model or os.environ.get("OPENROUTER_MODEL", "openrouter/free")
+    if provider == "openrouter" and model != "openrouter/free" and not model.endswith(":free"):
         raise ProviderError("已拒绝非免费模型；请配置免费路由或 :free 模型")
     schema = """返回一个 JSON 对象 {"items":[{"id":"输入id","relevant":true,
 "kind":"直接免费|审核试用|完成任务赠送/返现|免单抽奖|免费样品|不明确",
@@ -57,11 +66,25 @@ def classify(items, key, today):
         "不能确认的日期留空，只有明确已结束才 closed=true。"
         "无直接证据则 relevant=false。不要输出 Markdown。\n" + schema
     )
-    response = post_json("https://openrouter.ai/api/v1/chat/completions", {
+    payload = {
         "model": model, "messages": [{"role": "system", "content": system},
         {"role": "user", "content": json.dumps(items, ensure_ascii=False)}],
         "max_tokens": 3500, "temperature": 0, "stream": False
-    }, key, timeout=60)
+    }
+    endpoint = "https://openrouter.ai/api/v1/chat/completions"
+    if provider == "deepseek":
+        if model not in ("deepseek-flash","deepseek-v4-pro"):
+            raise ProviderError("DeepSeek 模型不受支持")
+        endpoint = "https://api.deepseek.com/chat/completions"
+        payload.update(thinking={"type":"disabled"}, response_format={"type":"json_object"})
+    response = post_json(endpoint, payload, key, timeout=60)
+    if usage is not None and provider == "deepseek":
+        counts = response.get("usage")
+        if isinstance(counts,dict):
+            for field in ("prompt_tokens","completion_tokens","prompt_cache_hit_tokens"):
+                value=counts.get(field)
+                if type(value) is int and 0 <= value <= 10**8:
+                    usage[field] += value
     try:
         raw = response["choices"][0]["message"]["content"].strip()
         if raw.startswith("```"):
@@ -80,3 +103,76 @@ def telegram_send(token, chat_id, text):
                        {"chat_id": chat_id, "text": text, "disable_web_page_preview": True})
     if not result.get("ok"):
         raise ProviderError("Telegram 推送未确认")
+
+
+def deepseek_search(query, key, limit=8, time_range="month"):
+    # DeepSeek supports after:YYYY-MM-DD in query, not Tavily's time_range.
+    days={"day":1,"week":7,"month":30,"year":365}[time_range]
+    query=f"{query} after:{(datetime.now(zone('Asia/Shanghai')).date()-timedelta(days=days)).isoformat()}"
+    result=post_json("https://api.deepseek.com/v1/tools/search",
+                     {"query":query,"count":limit,"need_content":False},key,timeout=35)
+    rows=result.get("results")
+    if not isinstance(rows,list):
+        raise ProviderError("DeepSeek 搜索结果格式无效")
+    return [{"url":r.get("url"),"title":r.get("title"),
+             "content":short(r.get("summary") or r.get("snippet") or r.get("content"),3200)}
+            for r in rows[:limit] if isinstance(r,dict)]
+
+
+def deepseek_fetch(url,key):
+    if not canonical_url(url) or len(url)>8192:
+        raise ProviderError("网页 URL 无效")
+    result=post_json("https://api.deepseek.com/v1/tools/fetch",{"url":url},key,timeout=45)
+    content=result.get("content")
+    if not isinstance(content,str) or not content.strip():
+        raise ProviderError("网页正文不可用")
+    return short(content,2600)
+
+
+class ProviderSession:
+    """One bounded activity run; no implicit fallback to another paid provider."""
+    def __init__(self, settings):
+        self.settings=settings
+        self.search_provider=settings.get("SEARCH_PROVIDER","tavily") or "tavily"
+        self.ai_provider=settings.get("AI_PROVIDER","openrouter") or "openrouter"
+        self.search_key=settings.get("DEEPSEEK_API_KEY","") if self.search_provider=="deepseek" else settings.get("TAVILY_API_KEY","")
+        self.model_key=(settings.get("DEEPSEEK_API_KEY","") if self.ai_provider=="deepseek" else
+                        settings.get("OPENROUTER_API_KEY","") if self.ai_provider=="openrouter" else "")
+        self.fetch_limit=int(settings.get("DEEPSEEK_FETCH_LIMIT","0") or "0")
+        self.usage={"search_provider":self.search_provider,"ai_provider":self.ai_provider,
+                    "search_requests":0,"search_with_results":0,"fetch_requests":0,
+                    "fetch_success":0,"ai_requests":0,"prompt_tokens":0,"completion_tokens":0,
+                    "prompt_cache_hit_tokens":0}
+
+    def search(self,query,key,limit,time_range):
+        self.usage["search_requests"]+=1
+        fn=deepseek_search if self.search_provider=="deepseek" else search
+        rows=fn(query,key,limit,time_range)
+        if rows: self.usage["search_with_results"]+=1
+        return rows
+
+    def enrich(self,item):
+        if (self.usage["fetch_requests"]>=self.fetch_limit or
+                not self.settings.get("DEEPSEEK_API_KEY") or
+                (self.search_provider!="deepseek" and self.ai_provider!="deepseek")):
+            return item
+        self.usage["fetch_requests"]+=1
+        try:
+            text=deepseek_fetch(item["url"],self.settings["DEEPSEEK_API_KEY"])
+            self.usage["fetch_success"]+=1
+            return item | {"content":short(item["content"][:600]+" "+text,3200)}
+        except ProviderError:
+            return item
+
+    def classify(self,items,key,today):
+        self.usage["ai_requests"]+=1
+        model=(self.settings.get("DEEPSEEK_MODEL","deepseek-flash") if self.ai_provider=="deepseek"
+               else self.settings.get("OPENROUTER_MODEL","openrouter/free"))
+        return classify(items,key,today,provider=self.ai_provider,model=model,usage=self.usage)
+
+    def execute(self,runner,config,catalog,**kwargs):
+        result=runner(config,catalog,self.search_key,self.model_key,search_fn=self.search,
+                      classify_fn=self.classify,enrich_fn=self.enrich,**kwargs)
+        # Usage is persisted inside the encrypted catalog, never in public logs.
+        result["run"]=(result.get("run") or {}) | {"usage":dict(self.usage)}
+        return result

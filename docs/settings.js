@@ -1,12 +1,17 @@
 "use strict";
 const id = name => document.getElementById(name);
 const msg = (value, error=false) => { id("settingsMessage").textContent=value;id("settingsMessage").classList.toggle("error",error); };
-const SEARCH = ["TAVILY_API_KEY","OPENROUTER_API_KEY","OPENROUTER_MODEL"];
+const SEARCH = ["SEARCH_PROVIDER","AI_PROVIDER","DEEPSEEK_API_KEY","DEEPSEEK_MODEL","DEEPSEEK_FETCH_LIMIT","TAVILY_API_KEY","OPENROUTER_API_KEY","OPENROUTER_MODEL"];
 const MAIL = ["SMTP_HOST","SMTP_USERNAME","SMTP_PASSWORD","SMTP_TO","SMTP_FROM","SMTP_SECURITY","SMTP_PORT","ENABLE_EMAIL","EMAIL_INCLUDE_UNVERIFIED"];
-const MASKED = new Set(["TAVILY_API_KEY","OPENROUTER_API_KEY","SMTP_PASSWORD"]);
+const MASKED = new Set(["TAVILY_API_KEY","OPENROUTER_API_KEY","DEEPSEEK_API_KEY","SMTP_PASSWORD"]);
 const FLAGS = new Set(["ENABLE_EMAIL","EMAIL_INCLUDE_UNVERIFIED"]);
-const CONTROL = [...SEARCH,...MAIL,...[...MASKED].map(k=>k+"_clear"),"saveSearch","saveMail","testMail"];
+const CONTROL = [...SEARCH,...MAIL,...[...MASKED].map(k=>k+"_clear"),"saveSearch","saveMail","testMail","presetDeepSeek","presetMixed"];
 let token = "", ready=false, busy=false, lastAction=null;
+function providerRows(){
+ const search=id("SEARCH_PROVIDER").value,ai=id("AI_PROVIDER").value,ds=search==="deepseek"||ai==="deepseek";
+ for(const [name,show] of Object.entries({deepseekKeyRow:ds,deepseekCost:ds,tavilyKeyRow:search==="tavily",openrouterKeyRow:ai==="openrouter",deepseekModelRow:ai==="deepseek",fetchRow:ds,openrouterModelRow:ai==="openrouter",advancedProvider:ds||ai==="openrouter"}))id(name).hidden=!show;
+ id("presetDeepSeek").classList.toggle("selected",search==="deepseek"&&ai==="deepseek");id("presetMixed").classList.toggle("selected",search==="tavily"&&ai==="openrouter");
+}
 function disable(value){for(const k of CONTROL)id(k).disabled=value;}
 async function request(path,data){
   const opts={cache:"no-store",headers:{"X-OpenRadar-Token":token}};
@@ -23,8 +28,10 @@ function show(s,section){
     }else if(FLAGS.has(k)){id(k).checked=s.values[k]==="true";}
     else{id(k).value=s.values[k]||"";}
   }
-  id("searchBadge").textContent=s.present.TAVILY_API_KEY?"已配置":"待配置";
-  id("searchBadge").classList.toggle("review",!s.present.TAVILY_API_KEY);
+  const searchReady=s.present[s.values.SEARCH_PROVIDER==="deepseek"?"DEEPSEEK_API_KEY":"TAVILY_API_KEY"];
+  id("searchBadge").textContent=searchReady?"已配置":"待配置";
+  id("searchBadge").classList.toggle("review",!searchReady);
+  providerRows();if(s.values.ENABLE_EMAIL==="true")id("mailDetails").open=true;
   const mailReady=Boolean(s.values.SMTP_HOST&&s.values.SMTP_USERNAME&&s.values.SMTP_TO&&s.present.SMTP_PASSWORD);
   id("mailBadge").textContent=mailReady?"参数已填写":"待配置";
   id("mailBadge").classList.toggle("review",!mailReady);
@@ -79,4 +86,7 @@ id("SMTP_SECURITY").addEventListener("change",()=>{id("SMTP_PORT").value=id("SMT
 id("saveSearch").addEventListener("click",()=>save("search").catch(e=>msg(e.message,true)));
 id("saveMail").addEventListener("click",()=>save("mail").catch(e=>msg(e.message,true)));
 id("testMail").addEventListener("click",()=>runAction("mail","test_mail"));
+for(const k of ["SEARCH_PROVIDER","AI_PROVIDER"])id(k).addEventListener("change",providerRows);
+id("presetDeepSeek").onclick=()=>{id("SEARCH_PROVIDER").value="deepseek";id("AI_PROVIDER").value="deepseek";providerRows();msg("已选择 DeepSeek，填写密钥后保存。");};
+id("presetMixed").onclick=()=>{id("SEARCH_PROVIDER").value="tavily";id("AI_PROVIDER").value="openrouter";providerRows();msg("已选择 Tavily + OpenRouter；保存后生效。");};
 disable(true);load();setInterval(poll,2000);

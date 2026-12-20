@@ -9,6 +9,7 @@ from pathlib import Path
 
 from cryptography.fernet import Fernet
 from radar.main import load_json
+from radar.providers import ProviderSession
 from radar.settings import REPO, SettingsError, gh_path, _gh, read_settings, save_values
 from radar.private_cloud import SECRET_NAME, STATE_PATH, MAX_STATE, make_bundle, decrypt_state
 
@@ -69,7 +70,7 @@ def login():
 
 
 def fetch_cipher():
-    req=urllib.request.Request(RAW,headers={"User-Agent":"OpenRadar/0.5","Cache-Control":"no-cache"})
+    req=urllib.request.Request(RAW,headers={"User-Agent":"OpenRadar/0.6","Cache-Control":"no-cache"})
     try:
         with urllib.request.urlopen(req,timeout=25) as response:
             payload=response.read(MAX_STATE+1)
@@ -107,8 +108,14 @@ def sync_all(directory,enabled=True,query_fn=query,invoke=_gh,fetcher=fetch_ciph
     elif cloud_exists:
         decrypt_state(fetcher(),key)  # do not overwrite key for existing history
     bundle=make_bundle(settings,load_json(directory/"tasks.json"),load_json(directory/"prices_config.json"),key,enabled)
-    if enabled and not settings["TAVILY_API_KEY"] and not any(p.get("enabled") for p in load_json(directory/"prices_config.json")["products"]):
-        raise SettingsError("请先配置 Tavily API Key 或添加至少一个启用的价格追踪商品。")
+    provider=ProviderSession(settings)
+    tasks=load_json(directory/"tasks.json")["tasks"]
+    products=load_json(directory/"prices_config.json")["products"]
+    has_tasks=any(t.get("enabled",True) and t.get("queries") for t in tasks)
+    if enabled and has_tasks and not provider.search_key:
+        raise SettingsError("启用了活动搜索，请填写所选搜索服务商的 API Key；仅比价时可关闭全部搜索任务。")
+    if enabled and not has_tasks and not any(p.get("enabled") for p in products):
+        raise SettingsError("请启用至少一项搜索任务或价格追踪商品。")
     # Persist key before upload. If network fails, reusing it is safe.
     save_values(directory,settings)
     if not invoke(["secret","set",SECRET_NAME,"--repo",TARGET,"--app","actions"],bundle):

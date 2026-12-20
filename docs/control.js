@@ -12,12 +12,21 @@ async function api(path,data){
 function update(s){
  token=s.token;loaded=true;
  text("localStatus",s.running?"正在运行":"本地服务在线");
- text("githubAccount",s.github_account?"已登录："+s.github_account:s.github_component?"登录组件就绪 · 未验证":"缺少 GitHub 登录组件");
- text("cloudState","本机最近同步状态："+(s.cloud_enabled===true?"自动监控已启用":s.cloud_enabled===false?"已暂停":"未知／未同步"));
+ text("githubAccount",s.github_account?"已登录："+s.github_account:s.github_component?"未验证登录":"缺少登录组件");
+ id("github_login").textContent=s.github_account?"检查账号":"登录";
+ text("cloudState",s.cloud_enabled===true?"本机记录：自动监控已启用":s.cloud_enabled===false?"本机记录：已暂停":"云端尚未同步");
  text("activityCount",s.activity_count);text("priceCountLocal",s.price_count);
  text("activityTime","最近更新："+(s.activity_updated||"尚未更新").replace("T"," "));
  text("priceTime","最近更新："+(s.prices_updated||"尚未更新").replace("T"," "));
- text("searchConfigured",s.local_search_configured?"已配置":"未配置");text("aiConfigured",s.local_ai_configured?"已配置":"未配置");
+ const providers={deepseek:"DeepSeek",tavily:"Tavily",openrouter:"OpenRouter",off:"关闭"};
+ text("searchConfigured",(providers[s.search_provider]||"搜索")+" · "+(s.local_search_configured?"已配置":"待配置"));
+ text("aiConfigured",s.ai_provider==="off"?"已关闭":(providers[s.ai_provider]||"AI")+" · "+(s.local_ai_configured?"已配置":"未配置（规则筛选）"));
+ text("activityOpen",s.activity_open_count);text("priceAlerts",s.price_alert_count);
+ text("queryCount",s.configured_queries);text("configuredProducts",s.configured_products+" 个商品已启用");
+ const u=s.usage||{},has=Object.keys(u).length>0;
+ text("usageProvider",has?(providers[u.search_provider]||u.search_provider):"暂无");
+ text("usageSearch",has?u.search_requests:"—");text("usageFetch",has?u.fetch_requests:"—");text("usageAI",has?u.ai_requests:"—");
+ text("usageTokens",has?(u.ai_provider==="deepseek"?"DeepSeek Token：输入 "+u.prompt_tokens+" · 输出 "+u.completion_tokens+" · 缓存命中 "+u.prompt_cache_hit_tokens:"DeepSeek Token：不适用"):"完成新版搜索后显示。");
  text("taskMessage",reportError||s.message);id("taskMessage").classList.toggle("error",!!reportError);
  text("configPath","配置目录："+s.config_directory);id("dataMode").value=s.mode;
  for(const name of [...Object.keys(actions),"dataMode"])id(name).disabled=s.running||(!s.github_component&&["github_login","github_check","publish","publish_run","pause_cloud","cloud_run"].includes(name));

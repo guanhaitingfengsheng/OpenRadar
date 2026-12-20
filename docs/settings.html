@@ -9,40 +9,35 @@
 <body>
 <main>
 <header>
-<div class="brand"><span class="mark" aria-hidden="true">◉</span> OpenRadar</div>
+<div class="brand"><span class="mark" aria-hidden="true">◉</span><div>OpenRadar<small>个人硬件雷达</small></div></div>
 <span id="settingStatus" class="timestamp">连接本地服务…</span>
 </header>
-<nav class="nav" aria-label="主导航">
-<a href="control.html">监控中心</a><a href="index.html">领板活动</a><a href="price.html">价格追踪</a><a href="monitor.html">监控配置</a><a href="settings.html" aria-current="page">参数设置</a>
-</nav>
-<section class="intro">
-<h1>参数设置</h1>
-<p>在本机填写 API 与 SMTP 参数，可选择同步到 GitHub 自动任务。密钥不会进入公开仓库。</p>
-</section>
+<nav class="nav" aria-label="主导航"><a href="control.html">概览</a><a href="index.html">领板活动</a><a href="price.html">价格追踪</a><a href="monitor.html">监控配置</a><a href="settings.html" aria-current="page">参数设置</a><div class="nav-bottom">OpenRadar <span>v0.6</span><br><small>本机运行 · 私密同步</small></div></nav>
+<section class="intro"><h1>参数设置</h1><p>连接你的搜索服务和通知邮箱。</p></section>
 <div id="settingsMessage" class="task-message" role="status" aria-live="polite">正在载入本地配置。</div>
 <section class="settings-box setting-section">
 <div class="section-heading"><h2>搜索与 AI</h2><span id="searchBadge" class="badge review">待配置</span></div>
+<div class="provider-presets"><button id="presetDeepSeek" type="button">使用 DeepSeek 一站式方案</button><button id="presetMixed" type="button">使用 Tavily + OpenRouter</button></div>
+<p id="deepseekCost" class="field-help" hidden>DeepSeek 搜索和独立抓取按成功请求计费；AI 按 Token 计费。<a class="text-link" href="https://api-docs.deepseek.com/zh-cn/quick_start/pricing" target="_blank" rel="noopener noreferrer">官方价格 ↗</a></p>
 <div class="setting-fields">
-<div class="field">
-<label for="TAVILY_API_KEY">Tavily API Key</label>
-<div class="masked-row"><input type="password" id="TAVILY_API_KEY" autocomplete="new-password" placeholder="输入新密钥"><span id="TAVILY_API_KEY_status" class="meta">—</span></div>
-<label class="check"><input type="checkbox" id="TAVILY_API_KEY_clear"> 清空本机密钥</label>
+<div class="field"><label for="SEARCH_PROVIDER">联网搜索</label><select id="SEARCH_PROVIDER"><option value="deepseek">DeepSeek</option><option value="tavily">Tavily</option></select></div>
+<div class="field"><label for="AI_PROVIDER">AI 分析</label><select id="AI_PROVIDER"><option value="deepseek">DeepSeek</option><option value="openrouter">OpenRouter</option><option value="off">关闭 · 仅关键词</option></select></div>
+<div class="field full-field" id="deepseekKeyRow"><label for="DEEPSEEK_API_KEY">DeepSeek API Key <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer" class="text-link">获取密钥 ↗</a></label>
+<div class="masked-row"><input type="password" id="DEEPSEEK_API_KEY" autocomplete="new-password" placeholder="输入 DeepSeek API Key"><span id="DEEPSEEK_API_KEY_status" class="meta">—</span></div><label class="check"><input type="checkbox" id="DEEPSEEK_API_KEY_clear"> 清空本机密钥</label></div>
+<div class="field full-field" id="tavilyKeyRow"><label for="TAVILY_API_KEY">Tavily API Key <a href="https://app.tavily.com/" target="_blank" rel="noopener noreferrer" class="text-link">获取密钥 ↗</a></label>
+<div class="masked-row"><input type="password" id="TAVILY_API_KEY" autocomplete="new-password" placeholder="输入 Tavily API Key"><span id="TAVILY_API_KEY_status" class="meta">—</span></div><label class="check"><input type="checkbox" id="TAVILY_API_KEY_clear"> 清空本机密钥</label></div>
+<div class="field full-field" id="openrouterKeyRow"><label for="OPENROUTER_API_KEY">OpenRouter API Key <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer" class="text-link">获取密钥 ↗</a></label>
+<div class="masked-row"><input type="password" id="OPENROUTER_API_KEY" autocomplete="new-password" placeholder="输入 OpenRouter API Key"><span id="OPENROUTER_API_KEY_status" class="meta">—</span></div><label class="check"><input type="checkbox" id="OPENROUTER_API_KEY_clear"> 清空本机密钥</label></div>
 </div>
-<div class="field">
-<label for="OPENROUTER_API_KEY">OpenRouter API Key（可选）</label>
-<div class="masked-row"><input type="password" id="OPENROUTER_API_KEY" autocomplete="new-password" placeholder="输入新密钥"><span id="OPENROUTER_API_KEY_status" class="meta">—</span></div>
-<label class="check"><input type="checkbox" id="OPENROUTER_API_KEY_clear"> 清空本机密钥</label>
-</div>
-<div class="field full-field">
-<label for="OPENROUTER_MODEL">免费模型</label>
-<input id="OPENROUTER_MODEL" type="text" autocomplete="off" spellcheck="false" placeholder="openrouter/free">
-<p class="field-help">仅允许免费模型；留空的密码框保持此前保存的值。</p>
-</div>
-</div>
-<div class="control-actions"><button type="button" class="action-primary" id="saveSearch">保存本机搜索设置</button></div>
+<details class="subtle-details" id="advancedProvider"><summary>高级设置 · 模型与网页抓取</summary><div class="setting-fields">
+<div class="field" id="deepseekModelRow"><label for="DEEPSEEK_MODEL">DeepSeek 模型</label><select id="DEEPSEEK_MODEL"><option value="deepseek-flash">Flash（低成本）</option><option value="deepseek-v4-pro">Pro（更高费用）</option></select></div>
+<div class="field" id="fetchRow"><label for="DEEPSEEK_FETCH_LIMIT">单次额外网页抓取上限</label><select id="DEEPSEEK_FETCH_LIMIT"><option value="0">关闭（仅搜索摘要）</option><option value="1">1 次</option><option value="2">2 次</option><option value="3">3 次</option><option value="4">4 次</option><option value="5">5 次</option><option value="6">6 次</option></select><p class="field-help">DeepSeek 独立抓取按成功请求计费，仅用于活动证据，不用于推测商品价格。</p></div>
+<div class="field full-field" id="openrouterModelRow"><label for="OPENROUTER_MODEL">OpenRouter 免费模型</label><input id="OPENROUTER_MODEL" autocomplete="off" spellcheck="false" placeholder="openrouter/free"><p class="field-help">仅允许免费路由或 :free 模型。</p></div>
+</div></details>
+<div class="settings-footer"><span class="meta">留空的密钥输入不会覆盖已保存的值。</span><button type="button" class="action-primary" id="saveSearch">保存搜索设置</button></div>
 </section>
 <section class="settings-box setting-section">
-<div class="section-heading"><h2>邮件提醒（SMTP）</h2><span id="mailBadge" class="badge review">待配置</span></div>
+<div class="section-heading"><h2>邮件提醒</h2><span id="mailBadge" class="badge review">待配置</span></div><details id="mailDetails" class="subtle-details"><summary>配置发件邮箱（可选）</summary>
 <div class="setting-fields">
 <div class="field"><label for="SMTP_HOST">SMTP 服务器</label><input id="SMTP_HOST" type="text" autocomplete="off" placeholder="smtp.example.com"></div>
 <div class="field"><label for="SMTP_SECURITY">传输方式</label><select id="SMTP_SECURITY"><option value="ssl">SSL / TLS（465）</option><option value="starttls">STARTTLS（587）</option></select></div>
@@ -61,10 +56,8 @@
 <label class="check"><input type="checkbox" id="EMAIL_INCLUDE_UNVERIFIED"> 邮件中包含待核实的活动（默认关）</label>
 </div>
 <div class="control-actions"><button type="button" class="action-primary" id="saveMail">保存本机邮件设置</button><button type="button" id="testMail">发送测试邮件</button></div>
-<p class="note">测试邮件仅在主动点击并确认后发送。保存后请返回监控中心，点击同步全部配置。</p>
-</section>
-<section class="settings-box">
-<div class="section-heading"><h2>安全与云端同步</h2><span class="badge" id="cliBadge">正在检测 CLI</span></div>
+</details></section>
+<section class="settings-box"><div class="section-heading"><h2>安全与云端同步</h2><span class="badge" id="cliBadge">正在检测 CLI</span></div>
 <p id="storageStatus" class="meta"></p>
 <p id="legacyWarning" class="note" hidden>检测到旧版 local.env 中包含凭据。保存新设置后可手动删除旧文件中的明文密钥（不要删除尚未迁移的值）。</p>
 <p>GitHub 同步目标：<strong id="syncRepo">—</strong>。监控中心将全部配置作为一个 Actions Secret 原子更新；不会写入 Git 文件。</p>

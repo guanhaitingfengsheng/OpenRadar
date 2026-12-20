@@ -21,7 +21,7 @@ function render() {
   const target = byId("results");
   target.replaceChildren();
   if (!loaded) {
-    target.append(empty(loadError ? "暂时无法读取活动目录" : "正在读取活动目录", loadError ? "请刷新页面，或检查仓库中的 docs/catalog.json。" : "请稍候。"));
+    target.append(empty(loadError ? "暂时无法读取活动目录" : "正在读取活动目录", loadError ? "请刷新页面，或返回概览同步云端结果。" : "请稍候。"));
     return;
   }
   const q = byId("query").value.trim().toLowerCase();
@@ -33,7 +33,7 @@ function render() {
   byId("resultCount").textContent = "显示 " + rows.length + " 条活动";
   if (!rows.length) {
     target.append(empty(initialized ? "没有符合筛选条件的活动" : "等待首次搜索",
-      initialized ? "尝试修改筛选条件；没有结果不代表所有平台都没有活动。" : "配置搜索 API 密钥后，在 GitHub Actions 手动运行一次即可生成目录。"));
+      initialized ? "尝试修改筛选条件；没有结果不代表所有平台都没有活动。" : "前往概览，点击同步配置并运行；完成后刷新云端结果。"));
     return;
   }
   for (const r of rows) {

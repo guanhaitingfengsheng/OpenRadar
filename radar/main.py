@@ -24,7 +24,7 @@ def write_json(path, value):
 
 
 def run(config, catalog, search_key, model_key="", notify=False,
-        now=None, search_fn=search, classify_fn=classify):
+        now=None, search_fn=search, classify_fn=classify, enrich_fn=None):
     now = now or datetime.now(zone(config["timezone"]))
     today = now.date().isoformat()
     options = config["search"]
@@ -59,6 +59,8 @@ def run(config, catalog, search_key, model_key="", notify=False,
     pending.sort(key=lambda i: (not any(k.casefold() in (i["title"]+i["content"]).casefold()
                                          for k in config["priority_keywords"]), i["id"]))
     cap = min(options["max_classifications"], 16)
+    if enrich_fn:
+        pending = [enrich_fn(item) for item in pending]
     ai = {}
     ai_errors = 0
     if model_key:

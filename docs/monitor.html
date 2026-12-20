@@ -1,16 +1,16 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OpenRadar | 监控配置</title><link rel="stylesheet" href="style.css"></head>
-<body><main><header><div class="brand"><span class="mark">◉</span> OpenRadar</div><span class="timestamp">本机配置</span></header>
-<nav class="nav"><a href="control.html">监控中心</a><a href="index.html">领板活动</a><a href="price.html">价格追踪</a><a href="monitor.html" aria-current="page">监控配置</a><a href="settings.html">参数设置</a></nav>
+<body><main><header><div class="brand"><span class="mark">◉</span><div>OpenRadar<small>个人硬件雷达</small></div></div><span class="timestamp">本机配置</span></header>
+<nav class="nav" aria-label="主导航"><a href="control.html">概览</a><a href="index.html">领板活动</a><a href="price.html">价格追踪</a><a href="monitor.html" aria-current="page">监控配置</a><a href="settings.html">参数设置</a><div class="nav-bottom">OpenRadar <span>v0.6</span><br><small>本机运行 · 私密同步</small></div></nav>
 <section class="intro"><h1>监控配置</h1><p>添加活动搜索任务和比价商品。保存后回到监控中心，一键同步到 GitHub。</p></section>
 <div id="message" class="task-message" role="status">正在加载配置…</div>
-<section class="settings-box"><h2>活动搜索</h2><p class="note">每个任务可包含多条搜索词，每行一条；启用的搜索词总数最多 6 条。</p>
-<div id="tasks"></div><div class="control-actions"><button id="addTask">＋ 添加搜索任务</button></div>
-<div class="setting-fields">
+<div class="monitor-tabs" role="tablist"><button id="tabTasks" role="tab" aria-selected="true" aria-controls="taskConfig">活动搜索</button><button id="tabProducts" role="tab" aria-selected="false" aria-controls="productConfig">价格监控</button></div>
+<section class="settings-box" id="taskConfig" role="tabpanel" aria-labelledby="tabTasks"><div class="section-heading"><h2>搜索任务</h2><button id="addTask">＋ 添加任务</button></div><p class="field-help">每行一条搜索词，启用的搜索词合计最多 6 条。</p>
+<div id="tasks"></div><details class="subtle-details"><summary>高级搜索设置</summary><div class="setting-fields">
 <div class="field full-field"><label for="keywords">优先关键词（逗号分隔）</label><input id="keywords"></div>
-<div class="field"><label for="max_results">每词结果数（1–8）</label><input type="number" id="max_results" min="1" max="8"></div>
+<div class="field"><label for="max_queries">单次搜索上限（1–6）</label><input type="number" id="max_queries" min="1" max="6"></div><div class="field"><label for="max_results">每词结果数（1–8）</label><input type="number" id="max_results" min="1" max="8"></div>
 <div class="field"><label for="max_classifications">AI 分析上限（0–16）</label><input type="number" id="max_classifications" min="0" max="16"></div>
 <div class="field"><label for="time_range">搜索时间范围</label><select id="time_range"><option value="day">一天</option><option value="week">一周</option><option value="month">一月</option><option value="year">一年</option></select></div>
-</div></section>
-<section class="settings-box"><h2>价格监控</h2><p class="note">添加同一型号的多个公开商家链接。手动填写锚点，或留空锁定首次有效最低报价。商品规格、来源或锚点变化时应开启新追踪；已有历史不会混用。</p><div id="products"></div><div class="control-actions"><button id="addProduct">＋ 添加商品</button></div></section>
+</div></details></section>
+<section class="settings-box" id="productConfig" role="tabpanel" aria-labelledby="tabProducts" hidden><div class="section-heading"><h2>追踪商品</h2><button id="addProduct">＋ 添加商品</button></div><p class="field-help">填写同型号商品的公开链接，设置价格锚点；留空则锁定首次有效报价。</p><div id="products"></div><p class="note">商品规格、来源或锚点变化后，请开启新追踪以防历史混用。</p></section>
 <div class="control-actions"><button class="action-primary" id="save">保存全部监控配置</button><a class="button-link" href="control.html">返回监控中心 →</a></div><footer>OpenRadar · 配置不会进入公开 Git 文件</footer>
 </main><script src="monitor.js"></script></body></html>

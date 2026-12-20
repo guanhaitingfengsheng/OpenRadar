@@ -12,18 +12,20 @@ from pathlib import Path
 from radar.emailer import smtp_config, EmailError
 
 REPO = "guanhaitingfengsheng/OpenRadar"
-SECRET_FIELDS = ("TAVILY_API_KEY", "OPENROUTER_API_KEY", "SMTP_HOST", "SMTP_USERNAME",
+SECRET_FIELDS = ("TAVILY_API_KEY", "OPENROUTER_API_KEY", "DEEPSEEK_API_KEY", "SMTP_HOST", "SMTP_USERNAME",
                  "SMTP_PASSWORD", "SMTP_TO", "SMTP_FROM")
-MASKED_FIELDS = ("TAVILY_API_KEY", "OPENROUTER_API_KEY", "SMTP_PASSWORD")
-VARIABLE_FIELDS = ("OPENROUTER_MODEL", "SMTP_SECURITY", "SMTP_PORT", "ENABLE_EMAIL",
+MASKED_FIELDS = ("TAVILY_API_KEY", "OPENROUTER_API_KEY", "DEEPSEEK_API_KEY", "SMTP_PASSWORD")
+VARIABLE_FIELDS = ("SEARCH_PROVIDER", "AI_PROVIDER", "DEEPSEEK_MODEL", "DEEPSEEK_FETCH_LIMIT", "OPENROUTER_MODEL", "SMTP_SECURITY", "SMTP_PORT", "ENABLE_EMAIL",
                    "EMAIL_INCLUDE_UNVERIFIED")
 INTERNAL_FIELDS = {"RADAR_STATE_KEY"}
 FIELDS = set(SECRET_FIELDS + VARIABLE_FIELDS) | INTERNAL_FIELDS
 DEFAULTS = {key: "" for key in SECRET_FIELDS} | {
+    "SEARCH_PROVIDER": "tavily", "AI_PROVIDER": "openrouter", "DEEPSEEK_MODEL": "deepseek-flash", "DEEPSEEK_FETCH_LIMIT": "0",
     "OPENROUTER_MODEL": "openrouter/free", "SMTP_SECURITY": "ssl", "SMTP_PORT": "465",
     "ENABLE_EMAIL": "false", "EMAIL_INCLUDE_UNVERIFIED": "false", "RADAR_STATE_KEY": ""
 }
-SEARCH_FIELDS = {"TAVILY_API_KEY", "OPENROUTER_API_KEY", "OPENROUTER_MODEL"}
+SEARCH_FIELDS = {"TAVILY_API_KEY", "OPENROUTER_API_KEY", "OPENROUTER_MODEL", "DEEPSEEK_API_KEY", "SEARCH_PROVIDER", "AI_PROVIDER", "DEEPSEEK_MODEL", "DEEPSEEK_FETCH_LIMIT"}
+V06_FIELDS = {"DEEPSEEK_API_KEY", "SEARCH_PROVIDER", "AI_PROVIDER", "DEEPSEEK_MODEL", "DEEPSEEK_FETCH_LIMIT"}
 MAIL_FIELDS = FIELDS - SEARCH_FIELDS - INTERNAL_FIELDS
 
 
@@ -140,6 +142,14 @@ def validate(values):
     if any(not isinstance(v, str) or len(v) > 4096 or "\r" in v or "\n" in v
            or "\0" in v for v in values.values()):
         raise SettingsError("设置包含无效字符或超长内容")
+    if values.get("SEARCH_PROVIDER", "tavily") not in ("tavily","deepseek"):
+        raise SettingsError("请选择有效搜索服务商")
+    if values.get("AI_PROVIDER", "openrouter") not in ("off","openrouter","deepseek"):
+        raise SettingsError("请选择有效 AI 服务商")
+    if values.get("DEEPSEEK_MODEL", "deepseek-flash") not in ("deepseek-flash","deepseek-v4-pro"):
+        raise SettingsError("请选择支持的 DeepSeek 模型")
+    if values.get("DEEPSEEK_FETCH_LIMIT","0") not in tuple(str(n) for n in range(7)):
+        raise SettingsError("DeepSeek 网页抓取上限须为 0–6")
     if values["OPENROUTER_MODEL"] != "openrouter/free" and not values["OPENROUTER_MODEL"].endswith(":free"):
         raise SettingsError("仅允许免费 OpenRouter 模型或 openrouter/free")
     if (values["SMTP_SECURITY"], values["SMTP_PORT"]) not in (("ssl","465"),("starttls","587")):

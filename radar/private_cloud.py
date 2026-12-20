@@ -12,8 +12,8 @@ from radar.clock import zone
 from radar.main import ROOT, run
 from radar.prices import track, validate_config, PriceError
 from radar.emailer import smtp_config, notify, EmailError
-from radar.settings import DEFAULTS, FIELDS, INTERNAL_FIELDS, validate, SettingsError
-from radar.providers import ProviderError
+from radar.settings import DEFAULTS, FIELDS, INTERNAL_FIELDS, V06_FIELDS, validate, SettingsError
+from radar.providers import ProviderError, ProviderSession
 
 SECRET_NAME = "OPENRADAR_PRIVATE_CONFIG"
 STATE_PATH = "state/cloud.enc"
@@ -69,8 +69,12 @@ def validate_bundle(bundle):
     if bundle.get("version") != 1 or not isinstance(bundle.get("enabled"),bool):
         raise SettingsError("云端配置格式不支持")
     settings=bundle["settings"]
-    if not isinstance(settings,dict) or set(settings)!=FIELDS-INTERNAL_FIELDS:
+    allowed=FIELDS-INTERNAL_FIELDS
+    if not isinstance(settings,dict) or not (allowed-V06_FIELDS)<=set(settings)<=allowed:
         raise SettingsError("云端参数不完整")
+    # Existing v0.5 secrets stay usable; new fields default to prior providers.
+    settings={k:settings.get(k,DEFAULTS[k]) for k in allowed}
+    bundle=bundle | {"settings":settings}
     validate(settings)
     validate_tasks(bundle["tasks"])
     validate_config(bundle["prices"])
@@ -132,11 +136,10 @@ def run_private(bundle,previous,searcher=run,tracker=track,notifier=notify,now=N
     today=now.date().isoformat()
     state=dict(previous)
     activity_fresh=price_fresh=False
-    os.environ["OPENROUTER_MODEL"]=settings["OPENROUTER_MODEL"]
-    if settings["TAVILY_API_KEY"] and any(t.get("enabled",True) and t["queries"] for t in bundle["tasks"]["tasks"]):
+    provider=ProviderSession(settings)
+    if provider.search_key and any(t.get("enabled",True) and t["queries"] for t in bundle["tasks"]["tasks"]):
         try:
-            state["catalog"]=searcher(bundle["tasks"],previous["catalog"],settings["TAVILY_API_KEY"],
-                                      settings["OPENROUTER_API_KEY"],notify=False,now=now)
+            state["catalog"]=provider.execute(searcher,bundle["tasks"],previous["catalog"],notify=False,now=now)
             activity_fresh=True
         except (ProviderError,ValueError,KeyError,OSError):
             print("活动搜索失败，保留旧目录。")

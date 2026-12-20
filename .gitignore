@@ -10,3 +10,4 @@ dist/
 build/
 build-gh/
 *.spec
+ui-preview/
