@@ -5,7 +5,7 @@ const SEARCH = ["TAVILY_API_KEY","OPENROUTER_API_KEY","OPENROUTER_MODEL"];
 const MAIL = ["SMTP_HOST","SMTP_USERNAME","SMTP_PASSWORD","SMTP_TO","SMTP_FROM","SMTP_SECURITY","SMTP_PORT","ENABLE_EMAIL","EMAIL_INCLUDE_UNVERIFIED"];
 const MASKED = new Set(["TAVILY_API_KEY","OPENROUTER_API_KEY","SMTP_PASSWORD"]);
 const FLAGS = new Set(["ENABLE_EMAIL","EMAIL_INCLUDE_UNVERIFIED"]);
-const CONTROL = [...SEARCH,...MAIL,...[...MASKED].map(k=>k+"_clear"),"saveSearch","saveMail","syncSearch","syncMail","testMail"];
+const CONTROL = [...SEARCH,...MAIL,...[...MASKED].map(k=>k+"_clear"),"saveSearch","saveMail","testMail"];
 let token = "", ready=false, busy=false, lastAction=null;
 function disable(value){for(const k of CONTROL)id(k).disabled=value;}
 async function request(path,data){
@@ -30,12 +30,12 @@ function show(s,section){
   id("mailBadge").classList.toggle("review",!mailReady);
   id("storageStatus").textContent="本地存储："+s.storage;
   id("legacyWarning").hidden=!s.legacy_file;
-  id("cliBadge").textContent=s.gh_installed?"GitHub CLI 已安装":"未安装 GitHub CLI";
+  id("cliBadge").textContent=s.gh_installed?"GitHub 登录组件就绪":"缺少 GitHub 登录组件";
   id("cliBadge").classList.toggle("review",!s.gh_installed);
   id("syncRepo").textContent=s.repository;
 }
 async function load(){
-  if(location.hostname!=="127.0.0.1"){msg("仅可通过本地 OpenRadar 服务修改参数，请双击 start-windows.cmd。",true);return;}
+  if(location.hostname!=="127.0.0.1"){msg("仅可通过本地 OpenRadar 服务修改参数，请启动 OpenRadar.exe。",true);return;}
   try{
     const status=await request("/api/status");token=status.token;
     show(await request("/api/settings"));ready=true;busy=status.running;
@@ -59,11 +59,7 @@ async function runAction(section,action){
   try{
     await save(section);
     const recipient=id("SMTP_TO").value;
-    const question=action==="test_mail"
-      ?"确认向 "+recipient+" 发送一封测试邮件？这封邮件不代表活动或降价。"
-      :action==="sync_mail_settings"
-      ?"确认将本机邮件配置同步至 GitHub 仓库 "+id("syncRepo").textContent+"？同步将暂时关闭云端邮件，成功后按本机开关设置恢复。"
-      :"确认将本机搜索密钥和免费模型设置同步到 GitHub 仓库 "+id("syncRepo").textContent+"？空白密钥不删除云端已有值。";
+    const question="确认向 "+recipient+" 发送一封测试邮件？这封邮件不代表活动或降价。";
     if(!window.confirm(question))return;
     const s=await request("/api/action",{action});lastAction=action;busy=s.running;disable(true);msg(s.message);
   }catch(e){msg(e.message,true);}
@@ -82,7 +78,5 @@ async function poll(){
 id("SMTP_SECURITY").addEventListener("change",()=>{id("SMTP_PORT").value=id("SMTP_SECURITY").value==="ssl"?"465":"587";});
 id("saveSearch").addEventListener("click",()=>save("search").catch(e=>msg(e.message,true)));
 id("saveMail").addEventListener("click",()=>save("mail").catch(e=>msg(e.message,true)));
-id("syncSearch").addEventListener("click",()=>runAction("search","sync_search_settings"));
-id("syncMail").addEventListener("click",()=>runAction("mail","sync_mail_settings"));
 id("testMail").addEventListener("click",()=>runAction("mail","test_mail"));
 disable(true);load();setInterval(poll,2000);

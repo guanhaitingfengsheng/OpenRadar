@@ -1,0 +1,61 @@
+name: Build Windows desktop
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'radar/**'
+      - 'docs/**'
+      - 'config/**'
+      - 'desktop_entry.py'
+      - 'requirements.txt'
+      - '.github/workflows/build-windows.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt pyinstaller==6.22.3
+      - name: Bundle official GitHub CLI from GitHub hosted runner
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build-gh | Out-Null
+          $binary=(Get-Command gh.exe -ErrorAction Stop).Source
+          Copy-Item $binary build-gh/gh.exe
+          $v=((& gh --version | Select-Object -First 1) -split ' ')[2]
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Unexpected GitHub CLI version" }
+          Invoke-WebRequest "https://raw.githubusercontent.com/cli/cli/v$v/LICENSE" -OutFile build-gh/GitHub-CLI-LICENSE.txt
+          Write-Host "Bundling GitHub CLI $v"
+      - name: Build standalone EXE
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --name OpenRadar --add-data "docs:docs" --add-data "config:config" --add-binary "build-gh/gh.exe:bin" --add-data "build-gh/GitHub-CLI-LICENSE.txt:licenses" desktop_entry.py
+          Copy-Item build-gh/GitHub-CLI-LICENSE.txt dist/GitHub-CLI-LICENSE.txt
+      - name: Smoke-test packaged app
+        shell: pwsh
+        run: |
+          $p=Start-Process -FilePath (Resolve-Path dist/OpenRadar.exe) -ArgumentList "--no-browser","--port","18765","--directory","$env:RUNNER_TEMP\OpenRadarSmoke" -PassThru
+          try {
+            $connected=$false
+            for ($i=0; $i -lt 45; $i++) {
+              try {
+                $s=Invoke-RestMethod "http://127.0.0.1:18765/api/status" -TimeoutSec 2
+                if ($s.github_component -and $s.token) { $connected=$true; break }
+              } catch { Start-Sleep -Seconds 1 }
+            }
+            if (-not $connected) { throw "Packaged app did not start with bundled GitHub CLI" }
+          } finally { if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force } }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenRadar-Windows-x64
+          path: |
+            dist/OpenRadar.exe
+            dist/GitHub-CLI-LICENSE.txt
+          retention-days: 30

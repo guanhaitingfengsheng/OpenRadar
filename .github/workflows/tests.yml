@@ -7,6 +7,8 @@ on:
       - "config/**"
       - "docs/**"
       - "start-windows.cmd"
+      - "requirements.txt"
+      - "desktop_entry.py"
       - ".github/workflows/**"
   pull_request:
     paths:
@@ -15,6 +17,8 @@ on:
       - "config/**"
       - "docs/**"
       - "start-windows.cmd"
+      - "requirements.txt"
+      - "desktop_entry.py"
       - ".github/workflows/**"
 permissions:
   contents: read
@@ -33,4 +37,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests -v

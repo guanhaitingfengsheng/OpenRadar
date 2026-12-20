@@ -1,6 +1,6 @@
 """Loopback-only dashboard for Windows/macOS/Linux.
 
-Cloud sync reads public catalog files. Manual scan runs against private local
+Cloud sync reads authenticated encrypted public state. Manual scan runs against private local
 configs and never sends notifications or writes into the public repository.
 """
 import argparse
@@ -8,9 +8,8 @@ import json
 import os
 import secrets
 import shutil
+import sys
 import threading
-import urllib.error
-import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -19,11 +18,12 @@ from urllib.parse import urlsplit
 from radar.main import load_json, write_json, run
 from radar.prices import validate_config, track, PriceError
 from radar.providers import ProviderError
-from radar.settings import read_settings, visible_settings, update_settings, sync_settings, SettingsError
+from radar.settings import read_settings, visible_settings, update_settings, SettingsError, gh_path
+from radar.private_cloud import validate_tasks
+from radar.github_login import login, identity, sync_all, dispatch, read_private_cloud
 from radar.emailer import smtp_config, send_email, EmailError
 
 ROOT = Path(__file__).resolve().parent.parent
-CLOUD_BASE = "https://raw.githubusercontent.com/guanhaitingfengsheng/OpenRadar/main/docs/"
 MAX_JSON = 12 * 1024 * 1024
 ASSETS = {
     "control.html": "text/html; charset=utf-8", "index.html": "text/html; charset=utf-8",
@@ -31,6 +31,7 @@ ASSETS = {
     "app.js": "text/javascript; charset=utf-8", "price.js": "text/javascript; charset=utf-8",
     "control.js": "text/javascript; charset=utf-8", "local-nav.js": "text/javascript; charset=utf-8",
     "settings.html": "text/html; charset=utf-8", "settings.js": "text/javascript; charset=utf-8",
+    "monitor.html": "text/html; charset=utf-8", "monitor.js": "text/javascript; charset=utf-8",
 }
 EMPTY = {"updated_at": None, "items": []}
 LOCAL_KEYS = ("TAVILY_API_KEY", "OPENROUTER_API_KEY", "OPENROUTER_MODEL")
@@ -61,31 +62,13 @@ def local_keys(path):
     return {key: values.get(key, "") for key in LOCAL_KEYS}
 
 
-def fetch_public_catalog(name):
-    if name not in ("catalog.json", "prices.json"):
-        raise ValueError("非法目录")
-    request = urllib.request.Request(CLOUD_BASE + name,
-                                    headers={"User-Agent": "OpenRadarLocal/0.3", "Accept": "application/json"})
-    try:
-        with urllib.request.urlopen(request, timeout=25) as response:
-            raw = response.read(MAX_JSON + 1)
-        if len(raw) > MAX_JSON:
-            raise ValueError("云端目录超出大小限制")
-        value = json.loads(raw)
-        if not isinstance(value, dict) or not isinstance(value.get("items"), list):
-            raise ValueError("云端目录格式无效")
-        if any(not isinstance(row, dict) or not isinstance(row.get("id"), str) for row in value["items"]):
-            raise ValueError("云端记录格式无效")
-        return value
-    except (urllib.error.URLError, OSError, ValueError) as exc:
-        raise ValueError(f"云端同步失败：{type(exc).__name__}") from None
-
-
 class LocalState:
-    def __init__(self, directory, fetcher=fetch_public_catalog):
+    def __init__(self, directory, fetcher=None):
         self.directory = directory
         initialize(directory)
-        self.fetcher = fetcher
+        self.fetcher = fetcher or (lambda: read_private_cloud(self.directory))
+        self.github_account = None
+        self.cloud_enabled = (load_json(directory/"cloud_control.json").get("enabled") if (directory/"cloud_control.json").exists() else None)
         self.lock = threading.RLock()
         self.token = secrets.token_urlsafe(32)
         self.view = "cloud"
@@ -112,7 +95,8 @@ class LocalState:
                     "price_count": sum(bool(item.get("enabled")) for item in prices.get("items", [])),
                     "local_search_configured": bool(keys.get("TAVILY_API_KEY")),
                     "local_ai_configured": bool(keys.get("OPENROUTER_API_KEY")),
-                    "config_directory": str(self.directory)}
+                    "config_directory": str(self.directory), "github_account": self.github_account,
+                    "github_component": bool(gh_path()), "cloud_enabled": self.cloud_enabled}
 
     def set_config(self, config):
         with self.lock:
@@ -121,6 +105,22 @@ class LocalState:
             validate_config(config)
             write_json(self.directory / "prices_config.json", config)
             self.message = "本地价格配置已保存；不会修改 GitHub 云端配置。"
+
+    def get_monitor(self):
+        with self.lock:
+            return {"tasks":load_json(self.directory/"tasks.json"),
+                    "prices":load_json(self.directory/"prices_config.json")}
+
+    def save_monitor(self,data):
+        with self.lock:
+            if self.running:
+                raise SettingsError("任务运行中，暂时不能修改监控配置")
+            validate_tasks(data["tasks"])
+            validate_config(data["prices"])
+            write_json(self.directory/"tasks.json",data["tasks"])
+            write_json(self.directory/"prices_config.json",data["prices"])
+            self.message="监控配置已保存本机，点击同步全部配置后才会更新云端。"
+            return self.get_monitor()
 
     def get_settings(self):
         with self.lock:
@@ -141,7 +141,7 @@ class LocalState:
             self.view = mode
 
     def start(self, action):
-        if action not in ("sync", "scan", "sync_search_settings", "sync_mail_settings", "test_mail"):
+        if action not in ("sync","scan","github_login","github_check","publish","publish_run","pause_cloud","cloud_run","test_mail"):
             raise ValueError("未知操作")
         with self.lock:
             if self.running:
@@ -149,8 +149,12 @@ class LocalState:
             self.running, self.action = True, action
             self.message = {
                 "sync":"正在同步 GitHub 目录…", "scan":"正在运行本地监控…",
-                "sync_search_settings":"正在同步搜索设置到 GitHub Secrets…",
-                "sync_mail_settings":"正在同步邮件设置到 GitHub Secrets…",
+                "github_login":"正在连接 GitHub 官方登录，请在浏览器中完成授权。",
+                "github_check":"正在验证 GitHub 账号与仓库权限…",
+                "publish":"正在同步全部私密配置并开启每日云端监控…",
+                "publish_run":"正在同步全部私密配置并启动首次云端监控…",
+                "pause_cloud":"正在暂停云端自动监控…",
+                "cloud_run":"正在请求 GitHub 立即运行监控…",
                 "test_mail":"正在发送用户主动请求的测试邮件…",
             }[action]
         threading.Thread(target=self._execute, args=(action,), daemon=True).start()
@@ -160,18 +164,44 @@ class LocalState:
         try:
             if action == "sync":
                 # Read both before replacing the local cloud snapshot.
-                catalog = self.fetcher("catalog.json")
-                prices = self.fetcher("prices.json")
+                private = self.fetcher()
+                catalog = private["catalog"]
+                prices = private["prices"]
                 with self.lock:
                     write_json(self.directory / "cloud/catalog.json", catalog)
                     write_json(self.directory / "cloud/prices.json", prices)
                     self.view = "cloud"
-                notes.append("云端数据已同步。")
-            elif action in ("sync_search_settings", "sync_mail_settings"):
-                section = "search" if action == "sync_search_settings" else "mail"
+                notes.append("云端密文已下载并在本机解密，目录已更新。")
+            elif action in ("github_login","github_check"):
                 try:
-                    names = sync_settings(section, read_settings(self.directory))
-                    notes.append("GitHub 设置同步成功：" + "、".join(names) + "。空白密钥未删除云端值。")
+                    account = login() if action=="github_login" else identity()
+                    with self.lock:
+                        self.github_account=account
+                    notes.append("GitHub 已登录："+account+"，目标仓库权限验证通过。")
+                except SettingsError as exc:
+                    with self.lock:
+                        self.github_account=None
+                    notes.append(str(exc))
+            elif action in ("publish","publish_run","pause_cloud"):
+                try:
+                    account=identity()
+                    enabled=action!="pause_cloud"
+                    sync_all(self.directory,enabled)
+                    with self.lock:
+                        self.github_account=account
+                        self.cloud_enabled=enabled
+                        write_json(self.directory/"cloud_control.json",{"enabled":enabled})
+                    notes.append("私密配置已同步；云端每日监控已开启。" if enabled else "私密配置已同步；云端监控已暂停。")
+                    if action=="publish_run":
+                        dispatch()
+                        notes.append("已请求 GitHub 执行首次任务，稍后可同步加密结果。")
+                except SettingsError as exc:
+                    notes.append(str(exc))
+            elif action == "cloud_run":
+                try:
+                    identity()
+                    dispatch()
+                    notes.append("已请求 GitHub 执行云端监控，稍后可同步结果。")
                 except SettingsError as exc:
                     notes.append(str(exc))
             elif action == "test_mail":
@@ -211,6 +241,8 @@ class LocalState:
                 with self.lock:
                     self.view = "local"
                 notes.append("本地运行不发送邮件或 Telegram。")
+        except SettingsError as exc:
+            notes.append(str(exc))
         except (OSError, ValueError, KeyError, TypeError):
             notes.append("任务失败，原目录未被本次失败的网络请求覆盖。")
         finally:
@@ -249,6 +281,10 @@ def create_server(state, port=8765):
                     return self.answer(200, state.status())
                 if path == "api/config":
                     return self.answer(200, load_json(state.directory/"prices_config.json"))
+                if path == "api/monitor":
+                    if self.headers.get("X-OpenRadar-Token") != state.token:
+                        return self.answer(403, {"error":"无效本地监控配置请求"})
+                    return self.answer(200, state.get_monitor())
                 if path == "api/settings":
                     if self.headers.get("X-OpenRadar-Token") != state.token:
                         return self.answer(403, {"error":"无效本地设置请求"})
@@ -284,6 +320,8 @@ def create_server(state, port=8765):
                     state.set_config(data)
                 elif path == "/api/settings":
                     return self.answer(200, state.save_settings(data))
+                elif path == "/api/monitor":
+                    return self.answer(200, state.save_monitor(data))
                 else:
                     return self.answer(404, {"error": "未知操作"})
                 self.answer(200, state.status())
@@ -298,7 +336,8 @@ def main():
     parser = argparse.ArgumentParser(description="OpenRadar 本地控制面板")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
-    parser.add_argument("--directory", type=Path, default=ROOT/"local_data")
+    default_dir=(Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "OpenRadar") if getattr(sys,"frozen",False) else ROOT/"local_data"
+    parser.add_argument("--directory", type=Path, default=default_dir)
     args = parser.parse_args()
     state = LocalState(args.directory.resolve())
     try:

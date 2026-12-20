@@ -13,11 +13,22 @@
 <span id="localStatus" class="timestamp">正在连接本地服务…</span>
 </header>
 <nav class="nav" aria-label="主导航">
-<a href="control.html" aria-current="page">监控中心</a><a href="index.html">领板活动</a><a href="price.html">价格追踪</a><a href="settings.html">参数设置</a>
+<a href="control.html" aria-current="page">监控中心</a><a href="index.html">领板活动</a><a href="price.html">价格追踪</a><a href="monitor.html">监控配置</a><a href="settings.html">参数设置</a>
 </nav>
 <section class="intro">
 <h1>本地监控中心</h1>
-<p>查看云端自动更新的活动与价格，或者手动发起一次本地采集。</p>
+<p>登录 GitHub，在本机配置监控，云端每天自动运行；结果仅在本机解密。</p>
+</section>
+<section class="settings-box">
+<div class="section-heading"><h2>GitHub 账号与自动监控</h2><span id="githubAccount" class="badge">未检查登录</span></div>
+<p><strong>目标仓库：</strong> guanhaitingfengsheng/OpenRadar</p>
+<p id="cloudState" class="meta">云端状态：尚未同步</p>
+<div class="control-actions"><button id="github_login" class="action-primary">登录 GitHub</button><button id="github_check">检查登录</button></div>
+<p class="note">点击登录后，在 GitHub 官方浏览器授权页面完成账号登录及授权。如果出现官方终端提示，请按提示确认，无需输入命令。</p>
+<div class="control-actions"><a class="button-link" href="monitor.html">设置搜索词与商品</a><a class="button-link" href="settings.html">设置 API 与邮箱</a></div>
+<div class="control-actions"><button id="publish" class="action-primary">同步全部配置</button><button id="publish_run">同步并立即运行</button><button id="cloud_run">立即云端搜索</button><button id="pause_cloud">暂停云端任务</button></div>
+<p class="note">每日北京时间 09:17 自动运行（GitHub 调度可能延迟）；同步至 Actions Secret，不提交私人配置。暂停会停止后续采集和邮件，不能取消已执行中的任务。</p>
+<a href="https://github.com/guanhaitingfengsheng/OpenRadar/actions" target="_blank" rel="noopener noreferrer">查看云端运行记录 ↗</a>
 </section>
 <section class="control-bar" aria-label="数据来源和操作">
 <div>
@@ -25,7 +36,7 @@
 <select id="dataMode"><option value="cloud">GitHub 云端目录</option><option value="local">本地独立目录</option></select>
 </div>
 <div class="control-actions">
-<button type="button" class="action-primary" id="syncBtn">同步云端数据</button>
+<button type="button" class="action-primary" id="syncBtn">同步并解密云端结果</button>
 <button type="button" id="scanBtn">立即本地采集</button>
 </div>
 </section>
@@ -51,29 +62,11 @@
 <div><span class="meta">AI 提取</span><strong id="aiConfigured">—</strong></div>
 <div><span class="meta">本地通知</span><strong>不发送</strong></div>
 </div>
-<p class="note">只查看云端数据无需任何密钥。若需本地活动搜索，请在参数设置页面填写 API Key。价格采集不需要 API Key。手动运行不会向你的邮箱发送通知；邮件由 GitHub Actions 云端工作流发送。</p>
+<p class="note">云端数据需要本机保存的原始解密密钥。活动搜索需要 Tavily API Key；价格采集无需 API Key。立即本地采集不发送邮件。</p>
 <div class="control-actions"><a class="button-link" href="settings.html">打开参数设置 →</a></div>
 <div class="meta path" id="configPath"></div>
-<details>
-<summary>编辑本地价格追踪配置</summary>
-<p class="note">编辑商品、每个商家的公开链接、精确商品标识、锚点和提醒阈值；将示例的 enabled 改为 true 并替换示例数据。保存只影响本机，云端请修改仓库 config/prices.json。</p>
-<label class="sr-only" for="priceConfig">价格配置 JSON</label>
-<textarea id="priceConfig" rows="16" spellcheck="false"></textarea>
-<div class="control-actions"><button type="button" id="saveConfig" class="action-primary">保存本地配置</button><button type="button" id="loadConfig">重新载入</button></div>
-<div id="configMessage" role="status" class="meta"></div>
-</details>
-</section>
-<section class="settings-box">
-<h2>云端设置</h2>
-<p>使用 GitHub Actions 自动监控及发送新活动、达到降幅阈值的邮件。在参数设置页面保存并同步 SMTP 参数后，即可启用云端提醒。</p>
-<div class="control-actions">
-<a class="button-link" href="https://github.com/guanhaitingfengsheng/OpenRadar/actions" target="_blank" rel="noopener noreferrer">打开 Actions ↗</a>
-<a class="button-link" href="https://github.com/guanhaitingfengsheng/OpenRadar/settings/secrets/actions" target="_blank" rel="noopener noreferrer">配置云端密钥 ↗</a>
-<a class="button-link" href="https://github.com/guanhaitingfengsheng/OpenRadar/blob/main/config/prices.json" target="_blank" rel="noopener noreferrer">云端商品配置 ↗</a>
-</div>
 </section>
 <footer>OpenRadar · 仅监听本机回环地址 · 不自动购买</footer>
 </main>
 <script src="control.js"></script>
-</body>
-</html>
+</body></html>

@@ -1,0 +1,189 @@
+"""Encrypted cloud monitoring. Only encrypted state is committed to GitHub."""
+import json
+import os
+import re
+import sys
+import tempfile
+from datetime import datetime
+from pathlib import Path
+
+from cryptography.fernet import Fernet, InvalidToken
+from radar.clock import zone
+from radar.main import ROOT, run
+from radar.prices import track, validate_config, PriceError
+from radar.emailer import smtp_config, notify, EmailError
+from radar.settings import DEFAULTS, FIELDS, INTERNAL_FIELDS, validate, SettingsError
+from radar.providers import ProviderError
+
+SECRET_NAME = "OPENRADAR_PRIVATE_CONFIG"
+STATE_PATH = "state/cloud.enc"
+EMPTY_STATE = {"catalog": {"updated_at": None, "items": []},
+               "prices": {"updated_at": None, "items": []},
+               "email": {}}
+MAX_SECRET = 44_000
+MAX_STATE = 12 * 1024 * 1024
+
+
+def encode_json(data):
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def validate_tasks(config):
+    try:
+        if config["timezone"] != "Asia/Shanghai":
+            raise ValueError
+        opts = config["search"]
+        for key, lo, hi in (("max_queries",1,6),("max_results",1,8),
+                            ("max_classifications",0,16),("recheck_days",1,30),
+                            ("retention_days",1,120)):
+            v=opts[key]
+            if type(v) is not int or not lo<=v<=hi:
+                raise ValueError
+        if opts["time_range"] not in ("month","week","day","year"):
+            raise ValueError
+        tasks=config["tasks"]
+        if not isinstance(tasks,list) or len(tasks)>12:
+            raise ValueError
+        total=0
+        for task in tasks:
+            if not isinstance(task["name"],str) or not task["name"].strip() or len(task["name"])>120:
+                raise ValueError
+            if not isinstance(task.get("enabled",True),bool) or not isinstance(task["queries"],list):
+                raise ValueError
+            for q in task["queries"]:
+                if not isinstance(q,str) or not q.strip() or len(q)>600:
+                    raise ValueError
+            if task.get("enabled",True):
+                total+=len(task["queries"])
+        if total>opts["max_queries"]:
+            raise ValueError
+        keywords=config["priority_keywords"]
+        if not isinstance(keywords,list) or len(keywords)>50 or any(not isinstance(k,str) or len(k)>80 for k in keywords):
+            raise ValueError
+    except (ValueError,KeyError,TypeError):
+        raise SettingsError("搜索配置不合法：最多 6 条启用搜索词、8 个结果、16 条 AI 候选；请检查各项设置。") from None
+    return config
+
+
+def validate_bundle(bundle):
+    if bundle.get("version") != 1 or not isinstance(bundle.get("enabled"),bool):
+        raise SettingsError("云端配置格式不支持")
+    settings=bundle["settings"]
+    if not isinstance(settings,dict) or set(settings)!=FIELDS-INTERNAL_FIELDS:
+        raise SettingsError("云端参数不完整")
+    validate(settings)
+    validate_tasks(bundle["tasks"])
+    validate_config(bundle["prices"])
+    if bundle["prices"].get("timezone")!="Asia/Shanghai":
+        raise SettingsError("云端价格配置需使用北京时间")
+    try:
+        Fernet(bundle["state_key"].encode("ascii"))
+    except (ValueError,TypeError,AttributeError):
+        raise SettingsError("云端状态加密密钥不合法") from None
+    if settings["ENABLE_EMAIL"]=="true":
+        try: smtp_config(settings)
+        except EmailError as error: raise SettingsError(str(error)) from None
+    return bundle
+
+
+def make_bundle(settings,tasks,prices,key,enabled=True):
+    bundle={"version":1,"enabled":bool(enabled),
+            "settings":{k:settings.get(k,DEFAULTS[k]) for k in FIELDS-INTERNAL_FIELDS},
+            "tasks":tasks,"prices":prices,"state_key":key}
+    validate_bundle(bundle)
+    raw=encode_json(bundle)
+    if len(raw)>MAX_SECRET:
+        raise SettingsError("监控配置超过 GitHub Secret 安全大小上限，请缩减搜索或商品设置")
+    return raw.decode("utf-8")
+
+
+def encrypt_state(state,key):
+    raw=encode_json(state)
+    if len(raw)>MAX_STATE//2:
+        raise SettingsError("加密目录过大，已保留旧数据；请缩减历史留存")
+    return Fernet(key.encode("ascii")).encrypt(raw)
+
+
+def decrypt_state(cipher,key):
+    try:
+        if not isinstance(cipher,bytes) or len(cipher)>MAX_STATE:
+            raise ValueError
+        state=json.loads(Fernet(key.encode("ascii")).decrypt(cipher))
+        if set(state)!={"catalog","prices","email"}:
+            raise ValueError
+        for name in ("catalog","prices"):
+            if not isinstance(state[name].get("items"),list):
+                raise ValueError
+        if not isinstance(state["email"],dict):
+            raise ValueError
+        return state
+    except (InvalidToken,ValueError,TypeError,AttributeError,KeyError):
+        raise SettingsError("云端密文无法解密或完整性校验失败；不会覆盖旧历史。请使用原本机设置。") from None
+
+
+def run_private(bundle,previous,searcher=run,tracker=track,notifier=notify,now=None):
+    """Memory-only configs and data. No unencrypted state is written to repo."""
+    bundle=validate_bundle(bundle)
+    settings=bundle["settings"]
+    if not bundle["enabled"]:
+        print("云端监控已暂停；跳过采集和邮件。")
+        return previous,False
+    now=now or datetime.now(zone("Asia/Shanghai"))
+    today=now.date().isoformat()
+    state=dict(previous)
+    activity_fresh=price_fresh=False
+    os.environ["OPENROUTER_MODEL"]=settings["OPENROUTER_MODEL"]
+    if settings["TAVILY_API_KEY"] and any(t.get("enabled",True) and t["queries"] for t in bundle["tasks"]["tasks"]):
+        try:
+            state["catalog"]=searcher(bundle["tasks"],previous["catalog"],settings["TAVILY_API_KEY"],
+                                      settings["OPENROUTER_API_KEY"],notify=False,now=now)
+            activity_fresh=True
+        except (ProviderError,ValueError,KeyError,OSError):
+            print("活动搜索失败，保留旧目录。")
+    if any(p.get("enabled") for p in bundle["prices"]["products"]):
+        try:
+            state["prices"]=tracker(bundle["prices"],previous["prices"],now=now,notify=False)
+            price_fresh=True
+        except (PriceError,ValueError,KeyError,OSError):
+            print("价格采集失败，保留旧目录。")
+    else:
+        # Deactivate removed/disabled trackers without scraping; retain history.
+        state["prices"]=tracker(bundle["prices"],previous["prices"],now=now,notify=False)
+    if (activity_fresh or price_fresh) and settings["ENABLE_EMAIL"]=="true":
+        try:
+            state["email"],a,p=notifier(state["catalog"],state["prices"],previous["email"],smtp_config(settings),
+                today,activity_fresh,price_fresh,settings["EMAIL_INCLUDE_UNVERIFIED"]=="true")
+            print(f"邮件提醒：{a} 条活动、{p} 件降价。")
+        except EmailError:
+            print("邮件发送失败；保留未发送状态。")
+    return state,state!=previous
+
+
+def main():
+    secret=os.environ.get(SECRET_NAME,"")
+    if not secret:
+        print("尚未从本地软件同步私密配置，未运行。")
+        return
+    try:
+        bundle=validate_bundle(json.loads(secret))
+        path=ROOT/STATE_PATH
+        old=decrypt_state(path.read_bytes(),bundle["state_key"]) if path.exists() else EMPTY_STATE
+        updated,changed=run_private(bundle,old)
+        if changed:
+            path.parent.mkdir(parents=True,exist_ok=True)
+            fd,temp=tempfile.mkstemp(dir=path.parent,prefix=".encrypted-")
+            try:
+                with os.fdopen(fd,"wb") as handle: handle.write(encrypt_state(updated,bundle["state_key"]))
+                os.replace(temp,path)
+            finally:
+                if os.path.exists(temp):os.unlink(temp)
+            print("加密状态已更新。")
+        else: print("没有需要写入的状态。")
+    except (SettingsError,PriceError,ValueError,KeyError,TypeError,OSError):
+        # Structured secrets are not reliably masked individually. Never print
+        # exception contents or raw provider/SMTP responses in the cloud job.
+        print("私密监控配置或加密状态无效，已停止并保留原状态。",file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__=="__main__":main()

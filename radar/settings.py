@@ -6,6 +6,7 @@ import os
 import secrets
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from radar.emailer import smtp_config, EmailError
@@ -16,13 +17,14 @@ SECRET_FIELDS = ("TAVILY_API_KEY", "OPENROUTER_API_KEY", "SMTP_HOST", "SMTP_USER
 MASKED_FIELDS = ("TAVILY_API_KEY", "OPENROUTER_API_KEY", "SMTP_PASSWORD")
 VARIABLE_FIELDS = ("OPENROUTER_MODEL", "SMTP_SECURITY", "SMTP_PORT", "ENABLE_EMAIL",
                    "EMAIL_INCLUDE_UNVERIFIED")
-FIELDS = set(SECRET_FIELDS + VARIABLE_FIELDS)
+INTERNAL_FIELDS = {"RADAR_STATE_KEY"}
+FIELDS = set(SECRET_FIELDS + VARIABLE_FIELDS) | INTERNAL_FIELDS
 DEFAULTS = {key: "" for key in SECRET_FIELDS} | {
     "OPENROUTER_MODEL": "openrouter/free", "SMTP_SECURITY": "ssl", "SMTP_PORT": "465",
-    "ENABLE_EMAIL": "false", "EMAIL_INCLUDE_UNVERIFIED": "false"
+    "ENABLE_EMAIL": "false", "EMAIL_INCLUDE_UNVERIFIED": "false", "RADAR_STATE_KEY": ""
 }
 SEARCH_FIELDS = {"TAVILY_API_KEY", "OPENROUTER_API_KEY", "OPENROUTER_MODEL"}
-MAIL_FIELDS = FIELDS - SEARCH_FIELDS
+MAIL_FIELDS = FIELDS - SEARCH_FIELDS - INTERNAL_FIELDS
 
 
 class SettingsError(ValueError):
@@ -178,17 +180,26 @@ def update_settings(directory, section, changes, clear):
 def visible_settings(directory):
     values = read_settings(directory)
     return {
-        "values": {key: value for key,value in values.items() if key not in MASKED_FIELDS},
+        "values": {key: value for key,value in values.items() if key not in MASKED_FIELDS and key not in INTERNAL_FIELDS},
         "present": {key: bool(values.get(key)) for key in MASKED_FIELDS},
         "storage": "Windows DPAPI（当前用户加密）" if os.name == "nt" else "本地权限文件（0600，非加密）",
         "legacy_file": any(legacy_values(Path(directory)/"local.env").get(k) for k in SECRET_FIELDS),
-        "gh_installed": bool(shutil.which("gh")),
+        "gh_installed": bool(gh_path()),
         "repository": REPO,
     }
 
 
+def gh_path():
+    # Windows desktop bundle includes the official GitHub CLI distribution.
+    bundle = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+    binary = bundle / "bin" / ("gh.exe" if os.name == "nt" else "gh")
+    if binary.is_file():
+        return str(binary)
+    return shutil.which("gh")
+
+
 def _gh(arguments, value=None, timeout=35):
-    executable = shutil.which("gh")
+    executable = gh_path()
     if not executable:
         raise SettingsError("未安装 GitHub CLI（gh），请先安装并在终端登录")
     command = [executable, *arguments]

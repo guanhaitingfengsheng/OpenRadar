@@ -14,7 +14,7 @@ class LocalUiTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         data = Path(self.tmp.name)
-        self.state = LocalState(data, fetcher=lambda name: {"updated_at":"2026-12-20T09:17+08:00","items":[]})
+        self.state = LocalState(data, fetcher=lambda: {**{k:{"updated_at":"2026-12-20T09:17+08:00","items":[]} for k in ("catalog","prices")},"email":{}})
         self.server = create_server(self.state, 0)
         self.thread = threading.Thread(target=self.server.serve_forever,daemon=True)
         self.thread.start()
@@ -57,6 +57,13 @@ class LocalUiTests(unittest.TestCase):
         config["history_days"]=200
         self.post("/api/config",config)
         self.assertEqual(self.get("/api/config")["history_days"],200)
+    def test_monitor_form_requires_token_and_saves(self):
+        with self.assertRaises(urllib.error.HTTPError) as ex:
+            self.get("/api/monitor")
+        self.assertEqual(ex.exception.code,403)
+        conf=self.state.get_monitor()
+        conf["tasks"]["tasks"][0]["name"]="my local tasks"
+        self.assertEqual(self.post("/api/monitor",conf)["tasks"]["tasks"][0]["name"],"my local tasks")
     def test_scan_without_keys(self):
         with patch("radar.local_ui.local_keys",return_value={"TAVILY_API_KEY":"","OPENROUTER_API_KEY":"","OPENROUTER_MODEL":""}):
             self.post("/api/action",{"action":"scan"});self.wait_job()
