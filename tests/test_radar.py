@@ -67,7 +67,7 @@ class RadarTests(unittest.TestCase):
                 classify([], "test", TODAY)
 
     def test_pipeline_mocked(self):
-        config = json.loads((Path(__file__).resolve().parents[1]/"config/tasks.json").read_text())
+        config = json.loads((Path(__file__).resolve().parents[1]/"config/tasks.json").read_text(encoding="utf-8"))
         now = datetime(2026, 12, 20, 9, 17, tzinfo=zone(config["timezone"]))
         searches = []
         calls = []
@@ -89,7 +89,7 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
 
     def test_all_searches_fail(self):
-        config = json.loads((Path(__file__).resolve().parents[1]/"config/tasks.json").read_text())
+        config = json.loads((Path(__file__).resolve().parents[1]/"config/tasks.json").read_text(encoding="utf-8"))
         def fail(*args):
             raise ProviderError("HTTP 429")
         with self.assertRaises(ProviderError):

@@ -54,8 +54,8 @@
 **不需要安装 Node.js、数据库或前端框架。** 需要 Python 3.12（推荐）。默认北京时间在缺少系统时区数据库时以现代 UTC+8 处理。
 
 1. 从仓库 Code → Download ZIP 下载并解压，或者 `git clone https://github.com/guanhaitingfengsheng/OpenRadar.git`。
-2. 双击 `start-windows.cmd`（或终端运行 `python -m radar.local_ui`）。macOS/Linux 可用 `bash start-local.sh`。
-3. 程序自动打开 http://127.0.0.1:8765/ 。若端口被占用，使用 `python -m radar.local_ui --port 8766`。
+2. 双击 `start-windows.cmd`（或终端运行 `python -X utf8 -m radar.local_ui`）。macOS/Linux 可用 `bash start-local.sh`。
+3. 程序自动打开 http://127.0.0.1:8765/ 。若端口被占用，使用 `python -X utf8 -m radar.local_ui --port 8766`。
 4. 点击 **同步云端数据**，即可浏览仓库中的公开活动目录与价格历史，无需本地 API 密钥。云端目录首次搜索前为空是正常的。
 5. 若想手动采集，先打开 **参数设置** 填写 Tavily Key 与可选 OpenRouter Key，再点击 **立即本地采集**。价格采集不需要 API Key。旧版 `local_data/local.env` 仍支持读取，但推荐使用可视化设置。
 6. 在监控中心展开 **编辑本地价格追踪配置**，按实际商品修改 JSON，保存后运行。云端和本地为独立目录、锚点与配置；云端商品追踪需要另行编辑仓库的 `config/prices.json`。
