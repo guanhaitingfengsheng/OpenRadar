@@ -2,7 +2,7 @@ import json
 import unittest
 from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
+from radar.clock import zone
 from unittest.mock import patch
 
 from radar.core import canonical_url, collect, extract, merge, valid_deadline
@@ -68,7 +68,7 @@ class RadarTests(unittest.TestCase):
 
     def test_pipeline_mocked(self):
         config = json.loads((Path(__file__).resolve().parents[1]/"config/tasks.json").read_text())
-        now = datetime(2026, 12, 20, 9, 17, tzinfo=ZoneInfo(config["timezone"]))
+        now = datetime(2026, 12, 20, 9, 17, tzinfo=zone(config["timezone"]))
         searches = []
         calls = []
         def fake_search(*args):

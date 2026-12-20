@@ -13,7 +13,7 @@
 <span id="localStatus" class="timestamp">正在连接本地服务…</span>
 </header>
 <nav class="nav" aria-label="主导航">
-<a href="control.html" aria-current="page">监控中心</a><a href="index.html">领板活动</a><a href="price.html">价格追踪</a>
+<a href="control.html" aria-current="page">监控中心</a><a href="index.html">领板活动</a><a href="price.html">价格追踪</a><a href="settings.html">参数设置</a>
 </nav>
 <section class="intro">
 <h1>本地监控中心</h1>
@@ -51,7 +51,8 @@
 <div><span class="meta">AI 提取</span><strong id="aiConfigured">—</strong></div>
 <div><span class="meta">本地通知</span><strong>不发送</strong></div>
 </div>
-<p class="note">只查看云端数据无需任何密钥。若需本地活动搜索，请在本机配置目录的 <code>local.env</code> 中填写 API Key。价格采集不需要 API Key。手动运行不会向你的邮箱发送通知；邮件由 GitHub Actions 云端工作流发送。</p>
+<p class="note">只查看云端数据无需任何密钥。若需本地活动搜索，请在参数设置页面填写 API Key。价格采集不需要 API Key。手动运行不会向你的邮箱发送通知；邮件由 GitHub Actions 云端工作流发送。</p>
+<div class="control-actions"><a class="button-link" href="settings.html">打开参数设置 →</a></div>
 <div class="meta path" id="configPath"></div>
 <details>
 <summary>编辑本地价格追踪配置</summary>
@@ -64,7 +65,7 @@
 </section>
 <section class="settings-box">
 <h2>云端设置</h2>
-<p>使用 GitHub Actions 自动监控及发送新活动、达到降幅阈值的邮件。启用通知前需设置 SMTP Secrets。</p>
+<p>使用 GitHub Actions 自动监控及发送新活动、达到降幅阈值的邮件。在参数设置页面保存并同步 SMTP 参数后，即可启用云端提醒。</p>
 <div class="control-actions">
 <a class="button-link" href="https://github.com/guanhaitingfengsheng/OpenRadar/actions" target="_blank" rel="noopener noreferrer">打开 Actions ↗</a>
 <a class="button-link" href="https://github.com/guanhaitingfengsheng/OpenRadar/settings/secrets/actions" target="_blank" rel="noopener noreferrer">配置云端密钥 ↗</a>

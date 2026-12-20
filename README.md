@@ -2,7 +2,7 @@
 
 一个轻量、可配置、优先零成本的信息监控工具，默认搜索国内免费开发板、芯片样品、评估板、测评赠送和元器件免单活动。
 
-**当前版本：v0.3（MVP）**。无虚构活动或商品报价。配置搜索 API 或启用实际商品后，运行工作流生成相应数据。
+**当前版本：v0.4（MVP）**。无虚构活动或商品报价。配置搜索 API 或启用实际商品后，运行工作流生成相应数据。
 
 ## 功能
 
@@ -11,6 +11,7 @@
 - 对 URL 去重、过期日期过滤、三天复查、历史目录保存；搜索全部失败时保留旧目录。
 - GitHub Actions 每天北京时间 09:17 自动运行，也支持手动触发。
 - 本地监控中心（Windows 双击启动），可主动同步云端目录、手动本地运行、编辑本地价格配置。
+- 可视化 API 与 SMTP 参数设置，Windows DPAPI 加密保存、密码掩码、手动测试邮件及显式 GitHub Secrets 同步。
 - 静态活动面板，支持关键词、状态、优先级、领取方式筛选。
 - 可选 SMTP 邮件摘要：新活动及达到降价阈值时发送，按活动 ID 与价格阈值跨越去重。
 - 商品比价与价格锚点追踪：同型号同币种跨商家报价、日历史、趋势图、降幅提醒。
@@ -22,7 +23,7 @@
 1. 在个人 GitHub 建立公开仓库，将本项目的全部文件（包括隐藏目录 `.github/`）放入默认分支。不要将真实密钥提交到仓库。
 2. 申请搜索 API Key：[Tavily](https://app.tavily.com/)。搜索是必需的。
 3. 可选：申请免费模型 API Key：[OpenRouter](https://openrouter.ai/keys)。默认使用 `openrouter/free`；未配置时系统仅显示关键词候选。
-4. 仓库 **Settings → Secrets and variables → Actions → Secrets → New repository secret**，填写：
+4. 推荐在本地 **参数设置** 填写、保存，再通过已登录的 GitHub CLI 同步。也可在仓库 **Settings → Secrets and variables → Actions → Secrets → New repository secret** 手工填写：
 
 | Secret | 必需 | 用途 |
 |---|---|---|
@@ -56,17 +57,42 @@
 2. 双击 `start-windows.cmd`（或终端运行 `python -m radar.local_ui`）。macOS/Linux 可用 `bash start-local.sh`。
 3. 程序自动打开 http://127.0.0.1:8765/ 。若端口被占用，使用 `python -m radar.local_ui --port 8766`。
 4. 点击 **同步云端数据**，即可浏览仓库中的公开活动目录与价格历史，无需本地 API 密钥。云端目录首次搜索前为空是正常的。
-5. 若想手动采集，点击 **立即本地采集**。首次启动产生 `local_data`；如需本地活动搜索，在 `local_data/local.env` 填入 Tavily Key 与可选 OpenRouter Key（普通 KEY=VALUE，不是 shell 脚本）。价格采集不需要 API Key。
+5. 若想手动采集，先打开 **参数设置** 填写 Tavily Key 与可选 OpenRouter Key，再点击 **立即本地采集**。价格采集不需要 API Key。旧版 `local_data/local.env` 仍支持读取，但推荐使用可视化设置。
 6. 在监控中心展开 **编辑本地价格追踪配置**，按实际商品修改 JSON，保存后运行。云端和本地为独立目录、锚点与配置；云端商品追踪需要另行编辑仓库的 `config/prices.json`。
 7. 关闭本地运行窗口即停止本地服务；GitHub Actions 自动任务继续执行。手动本地采集默认不发邮件或 Telegram，避免与云端重复通知。
 
 本地服务绑定 127.0.0.1，不对外开放；写操作检查本机 Origin 和临时令牌。不要通过路由器或公网转发本地端口。所有本地配置及目录存于 Git 忽略的 `local_data/`。本地界面的同步目标为本仓库公共 main 分支。公共网页不支持本地写操作。
 
+## 可视化参数设置与同步 GitHub
+
+打开本地软件后，点击顶部导航 **参数设置**。搜索设置和邮件设置分区，分别保存、分别同步。所有字段均可在本地填写和修改：
+
+- 搜索：Tavily API Key、OpenRouter API Key、免费模型。
+- 邮件：SMTP 主机、登录账号、授权码/应用密码、收件地址、可选发件地址、加密方式与端口、云端邮件开关、是否推送待核实活动。
+- 已保存的 API Key 与 SMTP 授权凭据不回显原值；空白密码框表示保持旧值，只有勾选“清空本机密钥”才清除本地值。
+- Windows 通过当前用户的 DPAPI 加密保存 `local_data/settings.local.json`。非 Windows 系统使用权限 0600 的本地文件（**不是加密存储**）。该目录已被 Git 忽略；不应共享或复制到公开仓库。旧版 local.env 如曾存放明文，请在确认迁移后自行清理。
+- “保存本机设置”只更改本机，并供本地采集使用，不会更改 GitHub；“发送测试邮件”需要主动确认，会实际向填写的收件邮箱发送测试邮件。
+
+### 首次启用本地 → GitHub 同步
+
+本地界面需要本机的 GitHub CLI 来写入仓库 Secrets。安装一次并通过浏览器登录（遵循 GitHub 的正常身份验证），之后可以在面板点击“同步”：
+
+```powershell
+winget install --id GitHub.cli -e
+gh auth login --hostname github.com --web
+```
+
+安装后可能需要重新打开终端/软件以更新 PATH。CLI 官方文档：[登录](https://cli.github.com/manual/gh_auth_login)、[Secrets](https://cli.github.com/manual/gh_secret_set)、[Variables](https://cli.github.com/manual/gh_variable_set)。
+
+点击“同步搜索设置到 GitHub”或“同步邮件设置到 GitHub”，确认后由 CLI 通过标准输入接收密钥、写入固定仓库 `github.com/guanhaitingfengsheng/OpenRadar` 的 Actions Secrets，不将秘钥暴露为命令行参数，不提交配置文件，也不显示 GitHub CLI 可能包含敏感内容的输出。
+
+同步搜索不会修改邮件。同步邮件先关闭 ENABLE_EMAIL，再更新 SMTP Secrets 和非密钥 Variables，最后按本地开关恢复；同步失败后保持关闭并提示已完成的字段，请修复权限/连接后重试。未填写的 API Key 不删除云端已有 Secrets（清空本地不等于删除云端；如需撤销云端密钥请在 GitHub Secrets 页面删除）。本地不读取 GitHub Secrets 原值，也不会自动双向同步，GitHub 原有密钥如需修改应重新填入本机。SMTP_FROM 为空时同步使用发件账号作为发件地址。
+
 ## 云端邮件提醒
 
 GitHub Actions 默认每天北京时间 09:17 搜索及采集。配置邮件后，电脑关机也能收到通知。**不必使用第三方大模型发送邮件。**
 
-在 [仓库 Actions Secrets](https://github.com/guanhaitingfengsheng/OpenRadar/settings/secrets/actions) 添加以下 Secrets。邮箱服务商须已允许 SMTP 并提供适用的 SMTP 授权凭据；使用服务商后台或官方说明取得授权码/应用密码，不能把邮箱密码贴到聊天、代码或公开配置中。
+推荐使用上一节的本地设置和一键同步，或在 [仓库 Actions Secrets](https://github.com/guanhaitingfengsheng/OpenRadar/settings/secrets/actions) 手动添加以下 Secrets。邮箱服务商须已允许 SMTP 并提供适用的 SMTP 授权凭据；使用服务商后台或官方说明取得授权码/应用密码，不能把邮箱密码贴到聊天、代码或公开配置中。
 
 | Secret | 含义 |
 |---|---|

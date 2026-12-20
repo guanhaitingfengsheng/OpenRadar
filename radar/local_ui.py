@@ -19,6 +19,8 @@ from urllib.parse import urlsplit
 from radar.main import load_json, write_json, run
 from radar.prices import validate_config, track, PriceError
 from radar.providers import ProviderError
+from radar.settings import read_settings, visible_settings, update_settings, sync_settings, SettingsError
+from radar.emailer import smtp_config, send_email, EmailError
 
 ROOT = Path(__file__).resolve().parent.parent
 CLOUD_BASE = "https://raw.githubusercontent.com/guanhaitingfengsheng/OpenRadar/main/docs/"
@@ -28,6 +30,7 @@ ASSETS = {
     "price.html": "text/html; charset=utf-8", "style.css": "text/css; charset=utf-8",
     "app.js": "text/javascript; charset=utf-8", "price.js": "text/javascript; charset=utf-8",
     "control.js": "text/javascript; charset=utf-8", "local-nav.js": "text/javascript; charset=utf-8",
+    "settings.html": "text/html; charset=utf-8", "settings.js": "text/javascript; charset=utf-8",
 }
 EMPTY = {"updated_at": None, "items": []}
 LOCAL_KEYS = ("TAVILY_API_KEY", "OPENROUTER_API_KEY", "OPENROUTER_MODEL")
@@ -54,15 +57,8 @@ def initialize(directory):
 
 
 def local_keys(path):
-    values = {}
-    for line in path.read_text(encoding="utf-8-sig").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        if key.strip() in LOCAL_KEYS:
-            values[key.strip()] = value.strip().strip('"').strip("'")
-    return {key: os.environ.get(key, values.get(key, "")) for key in LOCAL_KEYS}
+    values = read_settings(path.parent)
+    return {key: values.get(key, "") for key in LOCAL_KEYS}
 
 
 def fetch_public_catalog(name):
@@ -105,7 +101,7 @@ class LocalState:
         with self.lock:
             try:
                 keys = local_keys(self.directory / "local.env")
-            except (OSError, UnicodeError):
+            except (OSError, UnicodeError, SettingsError):
                 keys = {}
             activity, prices = self.catalog("catalog.json"), self.catalog("prices.json")
             return {"mode": self.view, "running": self.running, "message": self.message,
@@ -126,6 +122,18 @@ class LocalState:
             write_json(self.directory / "prices_config.json", config)
             self.message = "本地价格配置已保存；不会修改 GitHub 云端配置。"
 
+    def get_settings(self):
+        with self.lock:
+            return visible_settings(self.directory)
+
+    def save_settings(self, data):
+        with self.lock:
+            if self.running:
+                raise SettingsError("任务运行中，暂时不能修改设置")
+            update_settings(self.directory, data.get("section"), data.get("changes"), data.get("clear", []))
+            self.message = "参数已保存在本机；尚未同步 GitHub。"
+            return visible_settings(self.directory)
+
     def set_view(self, mode):
         if mode not in ("local", "cloud"):
             raise ValueError("未知数据来源")
@@ -133,13 +141,18 @@ class LocalState:
             self.view = mode
 
     def start(self, action):
-        if action not in ("sync", "scan"):
+        if action not in ("sync", "scan", "sync_search_settings", "sync_mail_settings", "test_mail"):
             raise ValueError("未知操作")
         with self.lock:
             if self.running:
                 raise ValueError("已有任务运行中")
             self.running, self.action = True, action
-            self.message = "正在同步 GitHub 目录…" if action == "sync" else "正在运行本地监控…"
+            self.message = {
+                "sync":"正在同步 GitHub 目录…", "scan":"正在运行本地监控…",
+                "sync_search_settings":"正在同步搜索设置到 GitHub Secrets…",
+                "sync_mail_settings":"正在同步邮件设置到 GitHub Secrets…",
+                "test_mail":"正在发送用户主动请求的测试邮件…",
+            }[action]
         threading.Thread(target=self._execute, args=(action,), daemon=True).start()
 
     def _execute(self, action):
@@ -154,6 +167,20 @@ class LocalState:
                     write_json(self.directory / "cloud/prices.json", prices)
                     self.view = "cloud"
                 notes.append("云端数据已同步。")
+            elif action in ("sync_search_settings", "sync_mail_settings"):
+                section = "search" if action == "sync_search_settings" else "mail"
+                try:
+                    names = sync_settings(section, read_settings(self.directory))
+                    notes.append("GitHub 设置同步成功：" + "、".join(names) + "。空白密钥未删除云端值。")
+                except SettingsError as exc:
+                    notes.append(str(exc))
+            elif action == "test_mail":
+                try:
+                    conf = smtp_config(read_settings(self.directory))
+                    send_email(conf, "OpenRadar｜测试邮件", "已从 OpenRadar 本地设置页面主动发送测试邮件。\n此邮件不代表发现新活动或真实商品降价。")
+                    notes.append("测试邮件已被 SMTP 接受，请查收（不保证最终投递）。")
+                except (SettingsError, EmailError) as exc:
+                    notes.append(str(exc))
             else:
                 keys = local_keys(self.directory / "local.env")
                 folder = self.directory / "local"
@@ -222,6 +249,10 @@ def create_server(state, port=8765):
                     return self.answer(200, state.status())
                 if path == "api/config":
                     return self.answer(200, load_json(state.directory/"prices_config.json"))
+                if path == "api/settings":
+                    if self.headers.get("X-OpenRadar-Token") != state.token:
+                        return self.answer(403, {"error":"无效本地设置请求"})
+                    return self.answer(200, state.get_settings())
                 if path in ("catalog.json", "prices.json"):
                     return self.answer(200, state.catalog(path))
                 name = path or "control.html"
@@ -251,9 +282,13 @@ def create_server(state, port=8765):
                     state.set_view(data.get("mode"))
                 elif path == "/api/config":
                     state.set_config(data)
+                elif path == "/api/settings":
+                    return self.answer(200, state.save_settings(data))
                 else:
                     return self.answer(404, {"error": "未知操作"})
                 self.answer(200, state.status())
+            except SettingsError as exc:
+                self.answer(400, {"error": str(exc)})
             except (ValueError, KeyError, TypeError, OSError):
                 self.answer(400, {"error": "操作失败：配置不合法或已有任务运行"})
     return ThreadingHTTPServer(("127.0.0.1", port), Handler)

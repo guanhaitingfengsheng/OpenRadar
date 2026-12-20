@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenRadar | 参数设置</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><span class="mark" aria-hidden="true">◉</span> OpenRadar</div>
+<span id="settingStatus" class="timestamp">连接本地服务…</span>
+</header>
+<nav class="nav" aria-label="主导航">
+<a href="control.html">监控中心</a><a href="index.html">领板活动</a><a href="price.html">价格追踪</a><a href="settings.html" aria-current="page">参数设置</a>
+</nav>
+<section class="intro">
+<h1>参数设置</h1>
+<p>在本机填写 API 与 SMTP 参数，可选择同步到 GitHub 自动任务。密钥不会进入公开仓库。</p>
+</section>
+<div id="settingsMessage" class="task-message" role="status" aria-live="polite">正在载入本地配置。</div>
+<section class="settings-box setting-section">
+<div class="section-heading"><h2>搜索与 AI</h2><span id="searchBadge" class="badge review">待配置</span></div>
+<div class="setting-fields">
+<div class="field">
+<label for="TAVILY_API_KEY">Tavily API Key</label>
+<div class="masked-row"><input type="password" id="TAVILY_API_KEY" autocomplete="new-password" placeholder="输入新密钥"><span id="TAVILY_API_KEY_status" class="meta">—</span></div>
+<label class="check"><input type="checkbox" id="TAVILY_API_KEY_clear"> 清空本机密钥</label>
+</div>
+<div class="field">
+<label for="OPENROUTER_API_KEY">OpenRouter API Key（可选）</label>
+<div class="masked-row"><input type="password" id="OPENROUTER_API_KEY" autocomplete="new-password" placeholder="输入新密钥"><span id="OPENROUTER_API_KEY_status" class="meta">—</span></div>
+<label class="check"><input type="checkbox" id="OPENROUTER_API_KEY_clear"> 清空本机密钥</label>
+</div>
+<div class="field full-field">
+<label for="OPENROUTER_MODEL">免费模型</label>
+<input id="OPENROUTER_MODEL" type="text" autocomplete="off" spellcheck="false" placeholder="openrouter/free">
+<p class="field-help">仅允许免费模型；留空的密码框保持此前保存的值。</p>
+</div>
+</div>
+<div class="control-actions"><button type="button" class="action-primary" id="saveSearch">保存本机搜索设置</button><button type="button" id="syncSearch">同步搜索设置到 GitHub</button></div>
+</section>
+<section class="settings-box setting-section">
+<div class="section-heading"><h2>邮件提醒（SMTP）</h2><span id="mailBadge" class="badge review">待配置</span></div>
+<div class="setting-fields">
+<div class="field"><label for="SMTP_HOST">SMTP 服务器</label><input id="SMTP_HOST" type="text" autocomplete="off" placeholder="smtp.example.com"></div>
+<div class="field"><label for="SMTP_SECURITY">传输方式</label><select id="SMTP_SECURITY"><option value="ssl">SSL / TLS（465）</option><option value="starttls">STARTTLS（587）</option></select></div>
+<div class="field"><label for="SMTP_PORT">端口</label><input id="SMTP_PORT" readonly inputmode="numeric"></div>
+<div class="field"><label for="SMTP_USERNAME">发件邮箱账号</label><input id="SMTP_USERNAME" type="text" autocomplete="off" placeholder="username@example.com"></div>
+<div class="field full-field">
+<label for="SMTP_PASSWORD">SMTP 授权码或应用密码</label>
+<div class="masked-row"><input id="SMTP_PASSWORD" type="password" autocomplete="new-password" placeholder="输入新授权凭据"><span id="SMTP_PASSWORD_status" class="meta">—</span></div>
+<label class="check"><input type="checkbox" id="SMTP_PASSWORD_clear"> 清空本机授权凭据</label>
+</div>
+<div class="field"><label for="SMTP_TO">接收提醒邮箱</label><input id="SMTP_TO" type="email" autocomplete="off" placeholder="receiver@example.com"></div>
+<div class="field"><label for="SMTP_FROM">发件地址（可选）</label><input id="SMTP_FROM" type="email" autocomplete="off" placeholder="默认使用发件账号"></div>
+</div>
+<div class="setting-toggles">
+<label class="check"><input type="checkbox" id="ENABLE_EMAIL"> 同步后启用 GitHub 云端邮件提醒</label>
+<label class="check"><input type="checkbox" id="EMAIL_INCLUDE_UNVERIFIED"> 邮件中包含待核实的活动（默认关）</label>
+</div>
+<div class="control-actions"><button type="button" class="action-primary" id="saveMail">保存本机邮件设置</button><button type="button" id="testMail">发送测试邮件</button><button type="button" id="syncMail">同步邮件设置到 GitHub</button></div>
+<p class="note">测试邮件仅在主动点击并确认后发送。云端同步先关闭邮件开关，更新配置成功后按上面的选择恢复；如果同步中断，邮件会保持关闭，避免使用不完整的配置。</p>
+</section>
+<section class="settings-box">
+<div class="section-heading"><h2>安全与云端同步</h2><span class="badge" id="cliBadge">正在检测 CLI</span></div>
+<p id="storageStatus" class="meta"></p>
+<p id="legacyWarning" class="note" hidden>检测到旧版 local.env 中包含凭据。保存新设置后可手动删除旧文件中的明文密钥（不要删除尚未迁移的值）。</p>
+<p>GitHub 同步目标：<strong id="syncRepo">—</strong>。只同步至 Actions Secrets 或非秘密 Variables，不写入 Git 文件。空白密钥不会删除云端旧值；要移除云端密钥可在 GitHub Secrets 页面操作。</p>
+<p class="note">Windows 首次使用云端同步需安装 GitHub CLI 并登录自己的 GitHub 账户。在终端执行：</p>
+<div class="terminal"><code>winget install --id GitHub.cli -e</code><code>gh auth login --hostname github.com --web</code></div>
+<p class="note">安装后可能需要重启终端和本地面板。本机保存功能无需 GitHub CLI。请仅在自己控制的电脑使用本面板，不要向公网转发端口或分享本地凭据目录。</p>
+<div class="control-actions"><a class="button-link" href="https://github.com/guanhaitingfengsheng/OpenRadar/settings/secrets/actions" target="_blank" rel="noopener noreferrer">查看 GitHub Secrets ↗</a><a class="button-link" href="https://github.com/guanhaitingfengsheng/OpenRadar/actions" target="_blank" rel="noopener noreferrer">打开 Actions ↗</a></div>
+</section>
+<footer>OpenRadar · 仅本机回环服务 · 不在网页或日志显示密码</footer>
+</main>
+<script src="settings.js"></script>
+</body>
+</html>

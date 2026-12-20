@@ -67,4 +67,20 @@ class LocalUiTests(unittest.TestCase):
         self.assertNotIn("private-test-value",json.dumps(self.get("/api/status")))
         with self.assertRaises(urllib.error.HTTPError):self.get("/local_data/local.env")
 
+    def test_visual_settings_api_masks_and_requires_token(self):
+        with urllib.request.urlopen(self.base+"/settings.html",timeout=3) as r:
+            self.assertIn("参数设置",r.read().decode())
+        with self.assertRaises(urllib.error.HTTPError) as ex:
+            self.get("/api/settings")
+        self.assertEqual(ex.exception.code,403)
+        response=self.post("/api/settings",{"section":"search","changes":{"TAVILY_API_KEY":"mock-visual-secret"},"clear":[]})
+        self.assertTrue(response["present"]["TAVILY_API_KEY"])
+        self.assertNotIn("mock-visual-secret",json.dumps(response))
+        req=urllib.request.Request(self.base+"/api/settings",headers={"X-OpenRadar-Token":self.state.token})
+        with urllib.request.urlopen(req,timeout=3) as r:
+            settings=json.load(r)
+        self.assertTrue(settings["present"]["TAVILY_API_KEY"])
+        self.assertNotIn("mock-visual-secret",json.dumps(settings))
+        self.assertTrue(self.get("/api/status")["local_search_configured"])
+
 if __name__=="__main__": unittest.main()

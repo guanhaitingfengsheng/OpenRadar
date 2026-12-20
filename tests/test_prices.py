@@ -3,13 +3,13 @@ import json
 import unittest
 from datetime import date, datetime
 from decimal import Decimal
-from zoneinfo import ZoneInfo
+from radar.clock import zone
 from unittest.mock import patch
 
 from radar.prices import PriceError, extract_price, track
 
 DAY = date(2026, 12, 20)
-TZ = ZoneInfo("Asia/Shanghai")
+TZ = zone("Asia/Shanghai")
 def html(price="100", sku="A-123", currency="CNY", availability="InStock",
          offer_type="Offer", **extra):
     data = {"@context":"https://schema.org", "@type":"Product","sku":sku,
