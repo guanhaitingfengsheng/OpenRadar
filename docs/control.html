@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenRadar | 本地监控中心</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><span class="mark" aria-hidden="true">◉</span> OpenRadar</div>
+<span id="localStatus" class="timestamp">正在连接本地服务…</span>
+</header>
+<nav class="nav" aria-label="主导航">
+<a href="control.html" aria-current="page">监控中心</a><a href="index.html">领板活动</a><a href="price.html">价格追踪</a>
+</nav>
+<section class="intro">
+<h1>本地监控中心</h1>
+<p>查看云端自动更新的活动与价格，或者手动发起一次本地采集。</p>
+</section>
+<section class="control-bar" aria-label="数据来源和操作">
+<div>
+<label for="dataMode">当前查看的数据</label>
+<select id="dataMode"><option value="cloud">GitHub 云端目录</option><option value="local">本地独立目录</option></select>
+</div>
+<div class="control-actions">
+<button type="button" class="action-primary" id="syncBtn">同步云端数据</button>
+<button type="button" id="scanBtn">立即本地采集</button>
+</div>
+</section>
+<div id="taskMessage" class="task-message" role="status" aria-live="polite">正在连接服务。</div>
+<section class="control-panels">
+<article class="control-panel">
+<div class="panel-label">领板活动</div>
+<strong id="activityCount" class="panel-number">—</strong>
+<div class="meta" id="activityTime">暂无数据</div>
+<a href="index.html" class="panel-link">查看活动 →</a>
+</article>
+<article class="control-panel">
+<div class="panel-label">价格追踪</div>
+<strong id="priceCountLocal" class="panel-number">—</strong>
+<div class="meta" id="priceTime">暂无数据</div>
+<a href="price.html" class="panel-link">查看比价与曲线 →</a>
+</article>
+</section>
+<section class="settings-box">
+<h2>本地配置</h2>
+<div class="settings-grid">
+<div><span class="meta">搜索 API</span><strong id="searchConfigured">—</strong></div>
+<div><span class="meta">AI 提取</span><strong id="aiConfigured">—</strong></div>
+<div><span class="meta">本地通知</span><strong>不发送</strong></div>
+</div>
+<p class="note">只查看云端数据无需任何密钥。若需本地活动搜索，请在本机配置目录的 <code>local.env</code> 中填写 API Key。价格采集不需要 API Key。手动运行不会向你的邮箱发送通知；邮件由 GitHub Actions 云端工作流发送。</p>
+<div class="meta path" id="configPath"></div>
+<details>
+<summary>编辑本地价格追踪配置</summary>
+<p class="note">编辑商品、每个商家的公开链接、精确商品标识、锚点和提醒阈值；将示例的 enabled 改为 true 并替换示例数据。保存只影响本机，云端请修改仓库 config/prices.json。</p>
+<label class="sr-only" for="priceConfig">价格配置 JSON</label>
+<textarea id="priceConfig" rows="16" spellcheck="false"></textarea>
+<div class="control-actions"><button type="button" id="saveConfig" class="action-primary">保存本地配置</button><button type="button" id="loadConfig">重新载入</button></div>
+<div id="configMessage" role="status" class="meta"></div>
+</details>
+</section>
+<section class="settings-box">
+<h2>云端设置</h2>
+<p>使用 GitHub Actions 自动监控及发送新活动、达到降幅阈值的邮件。启用通知前需设置 SMTP Secrets。</p>
+<div class="control-actions">
+<a class="button-link" href="https://github.com/guanhaitingfengsheng/OpenRadar/actions" target="_blank" rel="noopener noreferrer">打开 Actions ↗</a>
+<a class="button-link" href="https://github.com/guanhaitingfengsheng/OpenRadar/settings/secrets/actions" target="_blank" rel="noopener noreferrer">配置云端密钥 ↗</a>
+<a class="button-link" href="https://github.com/guanhaitingfengsheng/OpenRadar/blob/main/config/prices.json" target="_blank" rel="noopener noreferrer">云端商品配置 ↗</a>
+</div>
+</section>
+<footer>OpenRadar · 仅监听本机回环地址 · 不自动购买</footer>
+</main>
+<script src="control.js"></script>
+</body>
+</html>

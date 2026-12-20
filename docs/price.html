@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenRadar | 商品价格追踪</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><span class="mark" aria-hidden="true">◉</span> OpenRadar</div>
+<span id="priceUpdated" class="timestamp">尚未采集价格</span>
+</header>
+<nav class="nav" aria-label="主导航"><a href="index.html">领板活动</a><a href="price.html" aria-current="page">价格追踪</a></nav>
+<section class="intro">
+<h1>商品价格追踪</h1>
+<p>锁定价格锚点，对比指定商家、记录报价历史与相对涨跌。</p>
+</section>
+<div class="stats" aria-label="价格统计">
+<div><span>追踪商品</span><strong id="trackedCount">—</strong></div>
+<div><span>最近采集有报价</span><strong id="pricedCount">—</strong></div>
+<div><span>达到降价阈值</span><strong id="alertCount">—</strong></div>
+</div>
+<p class="note">只比较相同型号和币种的公开标价，不含运费、税费及个性化优惠；报价不等于实时结算价格。</p>
+<section class="toolbar" aria-label="筛选商品">
+<input id="productQuery" type="search" placeholder="搜索商品名称或型号…" aria-label="搜索商品">
+<select id="range" aria-label="趋势时间范围"><option value="30">近 30 天</option><option value="90">近 90 天</option><option value="365">近 365 天</option></select>
+<select id="priceFilter" aria-label="报价状态"><option value="">全部商品</option><option value="alert">达到降价阈值</option><option value="missing">暂无有效报价</option></select>
+</section>
+<div id="productCount" class="result-count" aria-live="polite"></div>
+<div id="priceResults" class="price-cards" aria-live="polite"></div>
+<footer>OpenRadar · 不自动购买 · 原文价格需复核</footer>
+</main>
+<script src="price.js"></script>
+<script src="local-nav.js"></script>
+</body>
+</html>

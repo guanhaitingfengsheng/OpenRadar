@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>OpenRadar | 硬件活动雷达</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><span class="mark" aria-hidden="true">◉</span> OpenRadar</div>
+<span id="updated" class="timestamp">尚未完成搜索</span>
+</header>
+<nav class="nav" aria-label="主导航"><a href="index.html" aria-current="page">领板活动</a><a href="price.html">价格追踪</a></nav>
+<section class="intro">
+<h1>硬件活动雷达</h1>
+<p>免费开发板、元器件申领和硬件测评活动，一处追踪。</p>
+</section>
+<div class="stats" aria-label="活动统计">
+<div><span>可能开放</span><strong id="openCount">—</strong></div>
+<div><span>待核实</span><strong id="reviewCount">—</strong></div>
+<div><span>本次新增可能开放</span><strong id="newCount">—</strong></div>
+</div>
+<p class="note">结果来自搜索摘要，非主办方实时确认。截止日期、名额、费用和资格请以原文为准。</p>
+<section class="toolbar" aria-label="筛选活动">
+<input id="query" type="search" placeholder="搜索型号、平台、活动…" aria-label="搜索活动">
+<select id="status" aria-label="活动状态"><option value="">全部状态</option><option>可能开放</option><option>待核实</option></select>
+<select id="priority" aria-label="优先级"><option value="">全部优先级</option><option>高</option><option>普通</option></select>
+<select id="kind" aria-label="领取方式"><option value="">全部领取方式</option></select>
+</section>
+<div id="resultCount" class="result-count" aria-live="polite"></div>
+<div id="results" class="cards" aria-live="polite"></div>
+<footer>OpenRadar · 自动搜索，不自动报名或购买。</footer>
+</main>
+<script src="app.js"></script>
+<script src="local-nav.js"></script>
+</body>
+</html>

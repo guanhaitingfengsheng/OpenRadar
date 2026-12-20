@@ -1,0 +1,34 @@
+{
+  "timezone": "Asia/Shanghai",
+  "search": {
+    "max_queries": 6,
+    "max_results": 8,
+    "max_classifications": 16,
+    "time_range": "month",
+    "recheck_days": 3,
+    "retention_days": 120
+  },
+  "tasks": [
+    {
+      "name": "免费开发板与 MCU",
+      "enabled": true,
+      "queries": [
+        "开发板 免费试用 免费申请 STM32 MCU 测评 报名 电子工程世界 电子发烧友 21ic",
+        "开发板 免费申请 测评 活动 意法半导体 ST NXP 英飞凌 TI 瑞萨 国产车规MCU",
+        "开发板 免费试用 报名 活动 与非网 面包板社区 EEPW 电子产品世界"
+      ]
+    },
+    {
+      "name": "元器件与评估板",
+      "enabled": true,
+      "queries": [
+        "得捷 DigiKey 电子森林 硬禾 Funpack FastBond 免单 返现 报名",
+        "得捷 EEPW Let's design 免单 元器件 活动 贸泽 免费样品",
+        "CAN FD 电机控制 电源管理 智能高边开关 评估板 免费试用 活动 报名"
+      ]
+    }
+  ],
+  "priority_keywords": [
+    "STM32", "S32K", "AURIX", "RH850", "C2000", "CAN FD", "CAN-FD", "车规", "电机控制", "数字电源", "高边开关", "电流采样"
+  ]
+}

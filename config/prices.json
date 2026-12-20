@@ -1,0 +1,32 @@
+{
+  "timezone": "Asia/Shanghai",
+  "max_sources_per_run": 12,
+  "history_days": 365,
+  "products": [
+    {
+      "id": "example-disabled",
+      "enabled": false,
+      "name": "示例：指定型号开发板（替换为实际商品）",
+      "currency": "CNY",
+      "anchor_price": "200.00",
+      "alert_drop_percent": "10",
+      "alert_enabled": true,
+      "sources": [
+        {
+          "id": "seller-a",
+          "name": "示例商家 A",
+          "url": "https://example.com/product",
+          "match_field": "mpn",
+          "match_value": "EXAMPLE-MODEL"
+        },
+        {
+          "id": "seller-b",
+          "name": "示例商家 B",
+          "url": "https://example.org/product",
+          "match_field": "mpn",
+          "match_value": "EXAMPLE-MODEL"
+        }
+      ]
+    }
+  ]
+}
