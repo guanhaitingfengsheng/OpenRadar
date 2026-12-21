@@ -9,22 +9,24 @@ import subprocess
 import sys
 from pathlib import Path
 
-from radar.emailer import smtp_config, EmailError
+from radar.emailer import smtp_config, EmailError, smtp_readiness
+from radar.budget import BUDGET_FIELDS, DEFAULT_CLOUD, DEFAULT_LOCAL, parse_budget, BudgetError
 
 REPO = "guanhaitingfengsheng/OpenRadar"
 SECRET_FIELDS = ("TAVILY_API_KEY", "OPENROUTER_API_KEY", "DEEPSEEK_API_KEY", "SMTP_HOST", "SMTP_USERNAME",
                  "SMTP_PASSWORD", "SMTP_TO", "SMTP_FROM")
 MASKED_FIELDS = ("TAVILY_API_KEY", "OPENROUTER_API_KEY", "DEEPSEEK_API_KEY", "SMTP_PASSWORD")
-VARIABLE_FIELDS = ("SEARCH_PROVIDER", "AI_PROVIDER", "DEEPSEEK_MODEL", "DEEPSEEK_FETCH_LIMIT", "OPENROUTER_MODEL", "SMTP_SECURITY", "SMTP_PORT", "ENABLE_EMAIL",
+VARIABLE_FIELDS = ("DEEPSEEK_CLOUD_BUDGET", "DEEPSEEK_LOCAL_BUDGET", "SEARCH_PROVIDER", "AI_PROVIDER", "DEEPSEEK_MODEL", "DEEPSEEK_FETCH_LIMIT", "OPENROUTER_MODEL", "SMTP_SECURITY", "SMTP_PORT", "ENABLE_EMAIL",
                    "EMAIL_INCLUDE_UNVERIFIED")
 INTERNAL_FIELDS = {"RADAR_STATE_KEY"}
 FIELDS = set(SECRET_FIELDS + VARIABLE_FIELDS) | INTERNAL_FIELDS
 DEFAULTS = {key: "" for key in SECRET_FIELDS} | {
+    "DEEPSEEK_CLOUD_BUDGET": DEFAULT_CLOUD, "DEEPSEEK_LOCAL_BUDGET": DEFAULT_LOCAL,
     "SEARCH_PROVIDER": "tavily", "AI_PROVIDER": "openrouter", "DEEPSEEK_MODEL": "deepseek-flash", "DEEPSEEK_FETCH_LIMIT": "0",
     "OPENROUTER_MODEL": "openrouter/free", "SMTP_SECURITY": "ssl", "SMTP_PORT": "465",
     "ENABLE_EMAIL": "false", "EMAIL_INCLUDE_UNVERIFIED": "false", "RADAR_STATE_KEY": ""
 }
-SEARCH_FIELDS = {"TAVILY_API_KEY", "OPENROUTER_API_KEY", "OPENROUTER_MODEL", "DEEPSEEK_API_KEY", "SEARCH_PROVIDER", "AI_PROVIDER", "DEEPSEEK_MODEL", "DEEPSEEK_FETCH_LIMIT"}
+SEARCH_FIELDS = {"TAVILY_API_KEY", "OPENROUTER_API_KEY", "OPENROUTER_MODEL", "DEEPSEEK_API_KEY", "SEARCH_PROVIDER", "AI_PROVIDER", "DEEPSEEK_MODEL", "DEEPSEEK_FETCH_LIMIT"} | BUDGET_FIELDS
 V06_FIELDS = {"DEEPSEEK_API_KEY", "SEARCH_PROVIDER", "AI_PROVIDER", "DEEPSEEK_MODEL", "DEEPSEEK_FETCH_LIMIT"}
 MAIL_FIELDS = FIELDS - SEARCH_FIELDS - INTERNAL_FIELDS
 
@@ -142,6 +144,9 @@ def validate(values):
     if any(not isinstance(v, str) or len(v) > 4096 or "\r" in v or "\n" in v
            or "\0" in v for v in values.values()):
         raise SettingsError("设置包含无效字符或超长内容")
+    for field in BUDGET_FIELDS:
+        try: parse_budget(values.get(field,DEFAULTS[field]))
+        except BudgetError as exc: raise SettingsError(str(exc)) from None
     if values.get("SEARCH_PROVIDER", "tavily") not in ("tavily","deepseek"):
         raise SettingsError("请选择有效搜索服务商")
     if values.get("AI_PROVIDER", "openrouter") not in ("off","openrouter","deepseek"):
@@ -163,7 +168,7 @@ def validate(values):
     for key in ("SMTP_FROM","SMTP_TO"):
         val = values[key]
         if val and ("@" not in val or any(c in val for c in " ,;<>")):
-            raise SettingsError("发件地址与接收地址须为单一邮箱")
+            raise SettingsError(("接收提醒邮箱" if key=="SMTP_TO" else "发件地址")+"格式无效，请填写单个完整邮箱地址")
     return values
 
 
@@ -193,6 +198,7 @@ def visible_settings(directory):
         "values": {key: value for key,value in values.items() if key not in MASKED_FIELDS and key not in INTERNAL_FIELDS},
         "present": {key: bool(values.get(key)) for key in MASKED_FIELDS},
         "storage": "Windows DPAPI（当前用户加密）" if os.name == "nt" else "本地权限文件（0600，非加密）",
+        "mail": smtp_readiness(values),
         "legacy_file": any(legacy_values(Path(directory)/"local.env").get(k) for k in SECRET_FIELDS),
         "gh_installed": bool(gh_path()),
         "repository": REPO,

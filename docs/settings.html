@@ -12,7 +12,7 @@
 <div class="brand"><span class="mark" aria-hidden="true">◉</span><div>OpenRadar<small>个人硬件雷达</small></div></div>
 <span id="settingStatus" class="timestamp">连接本地服务…</span>
 </header>
-<nav class="nav" aria-label="主导航"><a href="control.html">概览</a><a href="index.html">领板活动</a><a href="price.html">价格追踪</a><a href="monitor.html">监控配置</a><a href="settings.html" aria-current="page">参数设置</a><div class="nav-bottom">OpenRadar <span>v0.6</span><br><small>本机运行 · 私密同步</small></div></nav>
+<nav class="nav" aria-label="主导航"><a href="control.html">概览</a><a href="index.html">领板活动</a><a href="price.html">价格追踪</a><a href="monitor.html">监控配置</a><a href="settings.html" aria-current="page">参数设置</a><div class="nav-bottom">OpenRadar <span>v0.7</span><br><small>本机运行 · 私密同步</small></div></nav>
 <section class="intro"><h1>参数设置</h1><p>连接你的搜索服务和通知邮箱。</p></section>
 <div id="settingsMessage" class="task-message" role="status" aria-live="polite">正在载入本地配置。</div>
 <section class="settings-box setting-section">
@@ -34,10 +34,18 @@
 <div class="field" id="fetchRow"><label for="DEEPSEEK_FETCH_LIMIT">单次额外网页抓取上限</label><select id="DEEPSEEK_FETCH_LIMIT"><option value="0">关闭（仅搜索摘要）</option><option value="1">1 次</option><option value="2">2 次</option><option value="3">3 次</option><option value="4">4 次</option><option value="5">5 次</option><option value="6">6 次</option></select><p class="field-help">DeepSeek 独立抓取按成功请求计费，仅用于活动证据，不用于推测商品价格。</p></div>
 <div class="field full-field" id="openrouterModelRow"><label for="OPENROUTER_MODEL">OpenRouter 免费模型</label><input id="OPENROUTER_MODEL" autocomplete="off" spellcheck="false" placeholder="openrouter/free"><p class="field-help">仅允许免费路由或 :free 模型。</p></div>
 </div></details>
+<div id="budgetFields" class="budget-form"><div class="section-heading"><h2>DeepSeek 月度费用预算</h2><span class="badge">人民币 · 估算</span></div>
+<div class="setting-fields"><div class="field"><label for="DEEPSEEK_CLOUD_BUDGET">云端每月预算（元）</label><input id="DEEPSEEK_CLOUD_BUDGET" type="number" min="0" max="1000" step="0.01"></div>
+<div class="field"><label for="DEEPSEEK_LOCAL_BUDGET">本机每月预算（元）</label><input id="DEEPSEEK_LOCAL_BUDGET" type="number" min="0" max="1000" step="0.01"></div></div>
+<p class="field-help">合计预算：<strong id="budgetTotal">—</strong>。每月北京时间自动重置；0 = 禁止该侧 DeepSeek 请求。按 2026-12-21 官方高峰费率保守估算，预算不足自动跳过。<a class="text-link" href="https://api-docs.deepseek.com/zh-cn/quick_start/pricing/" target="_blank" rel="noopener noreferrer">官方价格 ↗</a></p>
+<p class="field-help">本机与云端独立记账，云端以同步后的配置生效。仅覆盖 OpenRadar 的 DeepSeek 请求，不是账号真实账单或其他服务商的费用上限。</p></div>
 <div class="settings-footer"><span class="meta">留空的密钥输入不会覆盖已保存的值。</span><button type="button" class="action-primary" id="saveSearch">保存搜索设置</button></div>
 </section>
 <section class="settings-box setting-section">
-<div class="section-heading"><h2>邮件提醒</h2><span id="mailBadge" class="badge review">待配置</span></div><details id="mailDetails" class="subtle-details"><summary>配置发件邮箱（可选）</summary>
+<div class="section-heading"><h2>邮件提醒</h2><span id="mailBadge" class="badge review">待配置</span></div><div id="mailReadiness" class="mail-checklist" role="status" aria-live="polite"></div>
+<details id="mailDetails" class="subtle-details" open><summary>配置发件邮箱（可选）</summary>
+<div class="provider-presets mail-presets"><button type="button" id="mailQQ">QQ 邮箱</button><button type="button" id="mail163">163 邮箱</button><button type="button" id="mailGmail">Gmail</button></div>
+<p class="field-help">选择邮箱自动填充服务器、传输方式及端口。账号和授权码请自行填写。</p>
 <div class="setting-fields">
 <div class="field"><label for="SMTP_HOST">SMTP 服务器</label><input id="SMTP_HOST" type="text" autocomplete="off" placeholder="smtp.example.com"></div>
 <div class="field"><label for="SMTP_SECURITY">传输方式</label><select id="SMTP_SECURITY"><option value="ssl">SSL / TLS（465）</option><option value="starttls">STARTTLS（587）</option></select></div>
@@ -48,14 +56,16 @@
 <div class="masked-row"><input id="SMTP_PASSWORD" type="password" autocomplete="new-password" placeholder="输入新授权凭据"><span id="SMTP_PASSWORD_status" class="meta">—</span></div>
 <label class="check"><input type="checkbox" id="SMTP_PASSWORD_clear"> 清空本机授权凭据</label>
 </div>
-<div class="field"><label for="SMTP_TO">接收提醒邮箱</label><input id="SMTP_TO" type="email" autocomplete="off" placeholder="receiver@example.com"></div>
+<div class="field"><label for="SMTP_TO">接收提醒邮箱 <button id="sameEmail" type="button" class="text-link mini-link">使用发件邮箱</button></label><input id="SMTP_TO" type="email" autocomplete="off" placeholder="receiver@example.com"></div>
 <div class="field"><label for="SMTP_FROM">发件地址（可选）</label><input id="SMTP_FROM" type="email" autocomplete="off" placeholder="默认使用发件账号"></div>
 </div>
 <div class="setting-toggles">
 <label class="check"><input type="checkbox" id="ENABLE_EMAIL"> 同步后启用 GitHub 云端邮件提醒</label>
 <label class="check"><input type="checkbox" id="EMAIL_INCLUDE_UNVERIFIED"> 邮件中包含待核实的活动（默认关）</label>
 </div>
+<div id="mailMessage" class="task-message inline-message" role="status" aria-live="polite">正在载入本机邮件配置。</div>
 <div class="control-actions"><button type="button" class="action-primary" id="saveMail">保存本机邮件设置</button><button type="button" id="testMail">发送测试邮件</button></div>
+<p class="field-help">保存后确认四项已填写。测试邮件由本机发送；测试成功后回概览同步，才会应用于云端。</p>
 </details></section>
 <section class="settings-box"><div class="section-heading"><h2>安全与云端同步</h2><span class="badge" id="cliBadge">正在检测 CLI</span></div>
 <p id="storageStatus" class="meta"></p>

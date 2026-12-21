@@ -32,6 +32,24 @@ def main():
                         assert page.locator("#DEEPSEEK_API_KEY").input_value()==""
                         assert page.locator("#tavilyKeyRow").is_hidden()
                         assert page.locator("#openrouterKeyRow").is_hidden()
+                        page.locator("#DEEPSEEK_CLOUD_BUDGET").fill("3.50")
+                        page.locator("#DEEPSEEK_LOCAL_BUDGET").fill("0.50")
+                        page.locator("#saveSearch").click()
+                        page.locator("#settingsMessage").filter(has_text="已保存").wait_for()
+                        page.locator("#mailQQ").click()
+                        page.locator("#SMTP_PASSWORD").fill("fixture-only")
+                        page.locator("#saveMail").click()
+                        page.locator("#mailMessage").filter(has_text="已保存已填写项").wait_for()
+                        assert page.locator("#mailReadiness").get_by_text("收件邮箱").is_visible()
+                        page.locator("#SMTP_USERNAME").fill("fixture@example.org")
+                        page.locator("#sameEmail").click()
+                        page.locator("#saveMail").click()
+                        page.locator("#mailBadge").filter(has_text="已保存 · 可测试").wait_for()
+                        page.reload()
+                        page.locator("#mailBadge").filter(has_text="已保存 · 可测试").wait_for()
+                        assert page.locator("#SMTP_PASSWORD").input_value()==""
+                        assert page.locator("#DEEPSEEK_CLOUD_BUDGET").input_value()=="3.50"
+                        assert page.locator("#mailReadiness .complete").count()==4
                     if name=="monitor.html":
                         page.locator("#tabProducts").click()
                         assert page.locator("#productConfig").is_visible()

@@ -4,6 +4,7 @@ import os
 import re
 import sys
 import tempfile
+import subprocess
 from datetime import datetime
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from radar.prices import track, validate_config, PriceError
 from radar.emailer import smtp_config, notify, EmailError
 from radar.settings import DEFAULTS, FIELDS, INTERNAL_FIELDS, V06_FIELDS, validate, SettingsError
 from radar.providers import ProviderError, ProviderSession
+from radar.budget import BUDGET_FIELDS, MonthlyBudget, uses_deepseek
 
 SECRET_NAME = "OPENRADAR_PRIVATE_CONFIG"
 STATE_PATH = "state/cloud.enc"
@@ -70,7 +72,7 @@ def validate_bundle(bundle):
         raise SettingsError("云端配置格式不支持")
     settings=bundle["settings"]
     allowed=FIELDS-INTERNAL_FIELDS
-    if not isinstance(settings,dict) or not (allowed-V06_FIELDS)<=set(settings)<=allowed:
+    if not isinstance(settings,dict) or not (allowed-V06_FIELDS-BUDGET_FIELDS)<=set(settings)<=allowed:
         raise SettingsError("云端参数不完整")
     # Existing v0.5 secrets stay usable; new fields default to prior providers.
     settings={k:settings.get(k,DEFAULTS[k]) for k in allowed}
@@ -125,7 +127,7 @@ def decrypt_state(cipher,key):
         raise SettingsError("云端密文无法解密或完整性校验失败；不会覆盖旧历史。请使用原本机设置。") from None
 
 
-def run_private(bundle,previous,searcher=run,tracker=track,notifier=notify,now=None):
+def run_private(bundle,previous,searcher=run,tracker=track,notifier=notify,now=None,reserve_hook=None):
     """Memory-only configs and data. No unencrypted state is written to repo."""
     bundle=validate_bundle(bundle)
     settings=bundle["settings"]
@@ -137,12 +139,26 @@ def run_private(bundle,previous,searcher=run,tracker=track,notifier=notify,now=N
     state=dict(previous)
     activity_fresh=price_fresh=False
     provider=ProviderSession(settings)
+    old_budget=previous["catalog"].get("budget")
     if provider.search_key and any(t.get("enabled",True) and t["queries"] for t in bundle["tasks"]["tasks"]):
+        budget=MonthlyBudget(settings,old_budget,"cloud",now) if uses_deepseek(settings) else None
+        provider.budget=budget
+        # Persist an encrypted reservation before any paid network request.
+        # An interrupted runner leaves the reservation charged, never starts
+        # a second run with an apparently unspent budget.
+        if budget and budget.allowance>0 and reserve_hook:
+            reserve_hook(previous | {"catalog":previous["catalog"] | {"budget":budget.checkpoint()}})
         try:
             state["catalog"]=provider.execute(searcher,bundle["tasks"],previous["catalog"],notify=False,now=now)
             activity_fresh=True
         except (ProviderError,ValueError,KeyError,OSError):
-            print("活动搜索失败，保留旧目录。")
+            print("活动搜索失败或预算不足，保留旧目录。")
+        finally:
+            if budget:
+                state["catalog"]=state["catalog"] | {"budget":budget.final()}
+                if budget.blocked: print("DeepSeek 月预算不足，已跳过部分请求。")
+            elif old_budget is not None:
+                state["catalog"]=state["catalog"] | {"budget":old_budget}
     if any(p.get("enabled") for p in bundle["prices"]["products"]):
         try:
             state["prices"]=tracker(bundle["prices"],previous["prices"],now=now,notify=False)
@@ -162,6 +178,35 @@ def run_private(bundle,previous,searcher=run,tracker=track,notifier=notify,now=N
     return state,state!=previous
 
 
+def write_encrypted(path,state,key):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    fd,temp=tempfile.mkstemp(dir=path.parent,prefix=".encrypted-")
+    try:
+        with os.fdopen(fd,"wb") as handle: handle.write(encrypt_state(state,key))
+        os.replace(temp,path)
+    finally:
+        if os.path.exists(temp): os.unlink(temp)
+
+
+def reserve_cloud(path,state,key):
+    # Workflow concurrency serializes cloud runs. A push must complete before
+    # any DeepSeek request; if the branch changed, fail closed.
+    if os.environ.get("GITHUB_ACTIONS")!="true":
+        raise SettingsError("预算预留仅在 GitHub Actions 云端任务中执行")
+    write_encrypted(path,state,key)
+    commands=[
+        ["git","add","--",STATE_PATH],
+        ["git","-c","user.name=github-actions[bot]","-c","user.email=41898282+github-actions[bot]@users.noreply.github.com",
+         "commit","-m","chore: reserve encrypted monitoring budget"],
+        ["git","push"],
+    ]
+    try:
+        for command in commands:
+            subprocess.run(command,cwd=ROOT,check=True,timeout=60,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    except (OSError,subprocess.SubprocessError):
+        raise SettingsError("云端预算预留保存失败，已阻止 API 请求") from None
+
+
 def main():
     secret=os.environ.get(SECRET_NAME,"")
     if not secret:
@@ -171,15 +216,14 @@ def main():
         bundle=validate_bundle(json.loads(secret))
         path=ROOT/STATE_PATH
         old=decrypt_state(path.read_bytes(),bundle["state_key"]) if path.exists() else EMPTY_STATE
-        updated,changed=run_private(bundle,old)
-        if changed:
-            path.parent.mkdir(parents=True,exist_ok=True)
-            fd,temp=tempfile.mkstemp(dir=path.parent,prefix=".encrypted-")
-            try:
-                with os.fdopen(fd,"wb") as handle: handle.write(encrypt_state(updated,bundle["state_key"]))
-                os.replace(temp,path)
-            finally:
-                if os.path.exists(temp):os.unlink(temp)
+        reserved=False
+        def checkpoint(state):
+            nonlocal reserved
+            reserve_cloud(path,state,bundle["state_key"])
+            reserved=True
+        updated,changed=run_private(bundle,old,reserve_hook=checkpoint)
+        if changed or reserved:
+            write_encrypted(path,updated,bundle["state_key"])
             print("加密状态已更新。")
         else: print("没有需要写入的状态。")
     except (SettingsError,PriceError,ValueError,KeyError,TypeError,OSError):

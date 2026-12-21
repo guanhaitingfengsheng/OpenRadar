@@ -17,11 +17,24 @@ class EmailError(RuntimeError):
     pass
 
 
+SMTP_LABELS = {"SMTP_HOST":"SMTP 服务器", "SMTP_USERNAME":"发件邮箱账号",
+               "SMTP_PASSWORD":"SMTP 授权码", "SMTP_TO":"接收提醒邮箱"}
+
+def smtp_readiness(env):
+    missing=[label for key,label in SMTP_LABELS.items() if not str(env.get(key,"")).strip()]
+    try:
+        smtp_config(env)
+        error=""
+    except EmailError as exc:
+        error=str(exc)
+    return {"ready":not error,"missing":missing,"error":error,
+            "present":{key:bool(str(env.get(key,"")).strip()) for key in SMTP_LABELS}}
+
 def smtp_config(env=None):
     env = os.environ if env is None else env
-    names = ("SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_TO")
-    if any(not env.get(name) for name in names):
-        raise EmailError("SMTP 配置不完整；未发送任何邮件")
+    missing=[label for key,label in SMTP_LABELS.items() if not str(env.get(key,"")).strip()]
+    if missing:
+        raise EmailError("缺少："+ "、".join(missing)+"；未发送邮件")
     mode = env.get("SMTP_SECURITY", "ssl").lower()
     try:
         port = int(env.get("SMTP_PORT", "465" if mode == "ssl" else "587"))
@@ -30,9 +43,9 @@ def smtp_config(env=None):
     if (mode, port) not in (("ssl", 465), ("starttls", 587)):
         raise EmailError("仅支持 SSL 465 或 STARTTLS 587")
     sender, recipient = env.get("SMTP_FROM") or env["SMTP_USERNAME"], env["SMTP_TO"]
-    if any(any(c in value for c in "\r\n,;<>") or "@" not in value or " " in value
-           for value in (sender, recipient)):
-        raise EmailError("发件人与收件人须为单一邮箱地址")
+    for label,value in (("发件地址",sender),("接收提醒邮箱",recipient)):
+        if any(c in value for c in "\r\n,;<> ") or "@" not in value:
+            raise EmailError(label+"格式无效；请填写完整邮箱地址")
     if any(c in env["SMTP_HOST"] for c in "/:@\r\n "):
         raise EmailError("SMTP_HOST 必须为主机名")
     return {"host": env["SMTP_HOST"], "port": port, "mode": mode,
@@ -47,20 +60,41 @@ def send_email(config, subject, body):
     message["Subject"] = subject
     message.set_content(body)
     ctx = ssl.create_default_context()
+    phase="连接 SMTP 服务器 / TLS"
     try:
         client = (smtplib.SMTP_SSL(config["host"], config["port"], timeout=25, context=ctx)
                   if config["mode"] == "ssl" else smtplib.SMTP(config["host"], config["port"], timeout=25))
         with client:
             if config["mode"] == "starttls":
+                phase="STARTTLS 加密握手"
                 client.ehlo()
                 client.starttls(context=ctx)
                 client.ehlo()
+            phase="SMTP 身份认证"
             client.login(config["username"], config["password"])
+            phase="邮件投递"
             if client.send_message(message):
-                raise EmailError("SMTP 拒绝收件人")
+                raise EmailError("邮件投递失败：服务器拒绝收件人")
+            phase="结束 SMTP 会话"
     except (OSError, smtplib.SMTPException, ValueError) as exc:
-        # Do not log recipient, username, host response, or credential.
-        raise EmailError(f"SMTP 发送失败：{type(exc).__name__}") from None
+        if isinstance(exc,smtplib.SMTPAuthenticationError):
+            hint="授权码、发件账号不匹配，或邮箱服务未授权 SMTP"
+        elif isinstance(exc,ssl.SSLError):
+            hint="TLS 握手不通过，请检查 SSL 465 / STARTTLS 587 与证书"
+        elif isinstance(exc,(TimeoutError,smtplib.SMTPServerDisconnected)):
+            hint="连接超时或断开，请检查网络、服务器及端口"
+        elif isinstance(exc,smtplib.SMTPRecipientsRefused):
+            hint="服务器拒绝收件邮箱，请核对地址"
+        elif isinstance(exc,smtplib.SMTPSenderRefused):
+            hint="服务器拒绝发件地址，请留空或使用发件账号"
+        elif isinstance(exc,OSError):
+            hint="网络连接或域名解析失败，请检查服务器和本机网络"
+        else:
+            hint="SMTP 服务拒绝本次操作，请检查邮箱服务设置"
+        code=getattr(exc,"smtp_code",None)
+        safe_code=f" {code}" if type(code) is int and 100<=code<=599 else ""
+        # Never expose server response (could include user data), account or key.
+        raise EmailError(f"{phase}失败：{hint}（{type(exc).__name__}{safe_code}）") from None
 
 
 def fresh_day(stamp, today):

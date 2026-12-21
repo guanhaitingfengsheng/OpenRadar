@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 from radar.main import load_json, write_json, run
 from radar.prices import validate_config, track, PriceError
 from radar.providers import ProviderError, ProviderSession
+from radar.budget import BUDGET_FIELDS, MonthlyBudget, uses_deepseek, budget_summary, BudgetError
 from radar.settings import read_settings, visible_settings, update_settings, SettingsError, gh_path
 from radar.private_cloud import validate_tasks
 from radar.github_login import login, identity, sync_all, dispatch, read_private_cloud
@@ -34,7 +35,7 @@ ASSETS = {
     "monitor.html": "text/html; charset=utf-8", "monitor.js": "text/javascript; charset=utf-8",
 }
 EMPTY = {"updated_at": None, "items": []}
-LOCAL_KEYS = ("TAVILY_API_KEY", "OPENROUTER_API_KEY", "OPENROUTER_MODEL", "DEEPSEEK_API_KEY", "SEARCH_PROVIDER", "AI_PROVIDER", "DEEPSEEK_MODEL", "DEEPSEEK_FETCH_LIMIT")
+LOCAL_KEYS = ("TAVILY_API_KEY", "OPENROUTER_API_KEY", "OPENROUTER_MODEL", "DEEPSEEK_API_KEY", "SEARCH_PROVIDER", "AI_PROVIDER", "DEEPSEEK_MODEL", "DEEPSEEK_FETCH_LIMIT", "DEEPSEEK_CLOUD_BUDGET", "DEEPSEEK_LOCAL_BUDGET")
 
 
 def initialize(directory):
@@ -88,6 +89,11 @@ class LocalState:
                 keys = {}
             activity, prices = self.catalog("catalog.json"), self.catalog("prices.json")
             provider=ProviderSession(keys)
+            budget_keys={k:v for k,v in keys.items() if v}
+            budgets={}
+            for scope in ("cloud","local"):
+                record=load_json(self.directory/scope/"catalog.json").get("budget")
+                budgets[scope]=budget_summary(budget_keys,record,scope)
             return {"mode": self.view, "running": self.running, "message": self.message,
                     "action": self.action, "token": self.token,
                     "activity_updated": activity.get("updated_at"),
@@ -96,7 +102,7 @@ class LocalState:
                     "price_count": sum(bool(item.get("enabled")) for item in prices.get("items", [])),
                     "local_search_configured": bool(provider.search_key),
                     "local_ai_configured": bool(provider.model_key), "search_provider":provider.search_provider,
-                    "ai_provider":provider.ai_provider, "usage":(activity.get("run") or {}).get("usage",{}),
+                    "ai_provider":provider.ai_provider, "budgets":budgets, "usage":(activity.get("run") or {}).get("usage",{}),
                     "activity_open_count":sum(r.get("status")=="可能开放" for r in activity.get("items",[])),
                     "price_alert_count":sum(bool(r.get("enabled") and r.get("alert_met")) for r in prices.get("items",[])),
                     "configured_products":sum(bool(r.get("enabled")) for r in self.get_monitor()["prices"].get("products",[])),
@@ -136,7 +142,10 @@ class LocalState:
         with self.lock:
             if self.running:
                 raise SettingsError("任务运行中，暂时不能修改设置")
-            update_settings(self.directory, data.get("section"), data.get("changes"), data.get("clear", []))
+            try:
+                update_settings(self.directory, data.get("section"), data.get("changes"), data.get("clear", []))
+            except OSError:
+                raise SettingsError("本地配置写入失败，请确认用户数据目录可写、未被其他实例占用") from None
             self.message = "参数已保存在本机；尚未同步 GitHub。"
             return visible_settings(self.directory)
 
@@ -223,12 +232,28 @@ class LocalState:
                 provider=ProviderSession(keys)
                 tasks=load_json(self.directory/"tasks.json")
                 if provider.search_key and any(t.get("enabled",True) and t.get("queries") for t in tasks["tasks"]):
+                    old=load_json(folder/"catalog.json")
+                    old_budget=old.get("budget")
+                    data=old
+                    budget=None
                     try:
-                        data=provider.execute(run,tasks,load_json(folder/"catalog.json"),notify=False)
-                        write_json(folder/"catalog.json",data)
+                        budget=MonthlyBudget(keys,old_budget,"local") if uses_deepseek(keys) else None
+                        provider.budget=budget
+                        if budget and budget.allowance>0:
+                            with self.lock: write_json(folder/"catalog.json",old | {"budget":budget.checkpoint()})
+                        data=provider.execute(run,tasks,old,notify=False)
                         notes.append("活动搜索完成。")
+                    except BudgetError as exc:
+                        notes.append(str(exc))
                     except (ProviderError,ValueError,KeyError,OSError):
-                        notes.append("活动搜索失败，保留原记录。")
+                        notes.append("活动搜索失败或预算不足，保留原记录。")
+                    finally:
+                        if budget:
+                            data=data | {"budget":budget.final()}
+                            if budget.blocked: notes.append("DeepSeek 月度估算预算不足，部分请求已跳过。")
+                        elif old_budget is not None:
+                            data=data | {"budget":old_budget}
+                        with self.lock: write_json(folder/"catalog.json",data)
                 else:
                     notes.append("未配置所选搜索服务商或无启用搜索任务，跳过活动搜索。")
                 try:

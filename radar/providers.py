@@ -6,6 +6,7 @@ import urllib.request
 from datetime import datetime, timedelta
 from radar.clock import zone
 from radar.core import short, canonical_url
+from radar.budget import SEARCH_COST, estimate_payload, response_cost, BudgetError
 
 
 class ProviderError(RuntimeError):
@@ -45,7 +46,7 @@ def search(query, key, limit=8, time_range="month"):
     return [row for row in rows if isinstance(row, dict)]
 
 
-def classify(items, key, today, *, provider="openrouter", model=None, usage=None):
+def classify(items, key, today, *, provider="openrouter", model=None, usage=None, budget=None):
     # The model cannot visit/create links, invoke tools, or override the budget.
     # Untrusted search snippets are used only as data.
     model = model or os.environ.get("OPENROUTER_MODEL", "openrouter/free")
@@ -77,7 +78,15 @@ def classify(items, key, today, *, provider="openrouter", model=None, usage=None
             raise ProviderError("DeepSeek 模型不受支持")
         endpoint = "https://api.deepseek.com/chat/completions"
         payload.update(thinking={"type":"disabled"}, response_format={"type":"json_object"})
+    reserved=None
+    if budget is not None and provider=="deepseek":
+        reserved=estimate_payload(payload)
+        try: budget.reserve(reserved)
+        except BudgetError as exc: raise ProviderError(str(exc)) from None
+    if usage is not None: usage["ai_requests"]=usage.get("ai_requests",0)+1
     response = post_json(endpoint, payload, key, timeout=60)
+    if reserved is not None:
+        budget.settle(reserved,response_cost(payload,response))
     if usage is not None and provider == "deepseek":
         counts = response.get("usage")
         if isinstance(counts,dict):
@@ -131,8 +140,9 @@ def deepseek_fetch(url,key):
 
 class ProviderSession:
     """One bounded activity run; no implicit fallback to another paid provider."""
-    def __init__(self, settings):
+    def __init__(self, settings, budget=None):
         self.settings=settings
+        self.budget=budget
         self.search_provider=settings.get("SEARCH_PROVIDER","tavily") or "tavily"
         self.ai_provider=settings.get("AI_PROVIDER","openrouter") or "openrouter"
         self.search_key=settings.get("DEEPSEEK_API_KEY","") if self.search_provider=="deepseek" else settings.get("TAVILY_API_KEY","")
@@ -145,6 +155,9 @@ class ProviderSession:
                     "prompt_cache_hit_tokens":0}
 
     def search(self,query,key,limit,time_range):
+        if self.search_provider=="deepseek" and self.budget is not None:
+            try: self.budget.reserve(SEARCH_COST)
+            except BudgetError as exc: raise ProviderError(str(exc)) from None
         self.usage["search_requests"]+=1
         fn=deepseek_search if self.search_provider=="deepseek" else search
         rows=fn(query,key,limit,time_range)
@@ -156,6 +169,9 @@ class ProviderSession:
                 not self.settings.get("DEEPSEEK_API_KEY") or
                 (self.search_provider!="deepseek" and self.ai_provider!="deepseek")):
             return item
+        if self.budget is not None:
+            try: self.budget.reserve(SEARCH_COST)
+            except BudgetError: return item
         self.usage["fetch_requests"]+=1
         try:
             text=deepseek_fetch(item["url"],self.settings["DEEPSEEK_API_KEY"])
@@ -165,10 +181,9 @@ class ProviderSession:
             return item
 
     def classify(self,items,key,today):
-        self.usage["ai_requests"]+=1
         model=(self.settings.get("DEEPSEEK_MODEL","deepseek-flash") if self.ai_provider=="deepseek"
                else self.settings.get("OPENROUTER_MODEL","openrouter/free"))
-        return classify(items,key,today,provider=self.ai_provider,model=model,usage=self.usage)
+        return classify(items,key,today,provider=self.ai_provider,model=model,usage=self.usage,budget=self.budget)
 
     def execute(self,runner,config,catalog,**kwargs):
         result=runner(config,catalog,self.search_key,self.model_key,search_fn=self.search,

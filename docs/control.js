@@ -27,6 +27,11 @@ function update(s){
  text("usageProvider",has?(providers[u.search_provider]||u.search_provider):"暂无");
  text("usageSearch",has?u.search_requests:"—");text("usageFetch",has?u.fetch_requests:"—");text("usageAI",has?u.ai_requests:"—");
  text("usageTokens",has?(u.ai_provider==="deepseek"?"DeepSeek Token：输入 "+u.prompt_tokens+" · 输出 "+u.completion_tokens+" · 缓存命中 "+u.prompt_cache_hit_tokens:"DeepSeek Token：不适用"):"完成新版搜索后显示。");
+ for(const scope of ["cloud","local"]){
+  const b=(s.budgets||{})[scope]||{};
+  text(scope+"Budget",b.error?b.error:(scope==="cloud"&&!b.known?"未同步 / ¥"+Number(b.limit||0).toFixed(2):"¥"+Number(b.spent||0).toFixed(4)+" / ¥"+Number(b.limit||0).toFixed(2))+(b.reserved?"（预留）":b.blocked?"（已限额）":""));
+  id(scope+"Progress").value=b.error?0:Math.min(1,Number(b.spent||0)/Math.max(.0001,Number(b.limit||0)));
+ }
  text("taskMessage",reportError||s.message);id("taskMessage").classList.toggle("error",!!reportError);
  text("configPath","配置目录："+s.config_directory);id("dataMode").value=s.mode;
  for(const name of [...Object.keys(actions),"dataMode"])id(name).disabled=s.running||(!s.github_component&&["github_login","github_check","publish","publish_run","pause_cloud","cloud_run"].includes(name));
