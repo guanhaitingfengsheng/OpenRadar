@@ -12,7 +12,7 @@
 <div class="brand"><span class="mark" aria-hidden="true">◉</span><div>OpenRadar<small>个人硬件雷达</small></div></div>
 <span id="settingStatus" class="timestamp">连接本地服务…</span>
 </header>
-<nav class="nav" aria-label="主导航"><a href="control.html">概览</a><a href="index.html">领板活动</a><a href="price.html">价格追踪</a><a href="monitor.html">监控配置</a><a href="settings.html" aria-current="page">参数设置</a><div class="nav-bottom">OpenRadar <span>v0.7</span><br><small>本机运行 · 私密同步</small></div></nav>
+<nav class="nav" aria-label="主导航"><a href="control.html">概览</a><a href="index.html">领板活动</a><a href="price.html">价格追踪</a><a href="monitor.html">监控配置</a><a href="settings.html" aria-current="page">参数设置</a><div class="nav-bottom">OpenRadar <span>v0.7.1</span><br><small>本机运行 · 私密同步</small></div></nav>
 <section class="intro"><h1>参数设置</h1><p>连接你的搜索服务和通知邮箱。</p></section>
 <div id="settingsMessage" class="task-message" role="status" aria-live="polite">正在载入本地配置。</div>
 <section class="settings-box setting-section">
@@ -23,7 +23,7 @@
 <div class="field"><label for="SEARCH_PROVIDER">联网搜索</label><select id="SEARCH_PROVIDER"><option value="deepseek">DeepSeek</option><option value="tavily">Tavily</option></select></div>
 <div class="field"><label for="AI_PROVIDER">AI 分析</label><select id="AI_PROVIDER"><option value="deepseek">DeepSeek</option><option value="openrouter">OpenRouter</option><option value="off">关闭 · 仅关键词</option></select></div>
 <div class="field full-field" id="deepseekKeyRow"><label for="DEEPSEEK_API_KEY">DeepSeek API Key <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer" class="text-link">获取密钥 ↗</a></label>
-<div class="masked-row"><input type="password" id="DEEPSEEK_API_KEY" autocomplete="new-password" placeholder="输入 DeepSeek API Key"><span id="DEEPSEEK_API_KEY_status" class="meta">—</span></div><label class="check"><input type="checkbox" id="DEEPSEEK_API_KEY_clear"> 清空本机密钥</label></div>
+<p class="field-help">请使用官方 API 平台创建的 API Key，而非 Harness 网页账号登录凭据。保存不代表已通过服务端认证。</p><div class="masked-row"><input type="password" id="DEEPSEEK_API_KEY" autocomplete="new-password" placeholder="输入 DeepSeek API Key"><span id="DEEPSEEK_API_KEY_status" class="meta">—</span></div><label class="check"><input type="checkbox" id="DEEPSEEK_API_KEY_clear"> 清空本机密钥</label></div>
 <div class="field full-field" id="tavilyKeyRow"><label for="TAVILY_API_KEY">Tavily API Key <a href="https://app.tavily.com/" target="_blank" rel="noopener noreferrer" class="text-link">获取密钥 ↗</a></label>
 <div class="masked-row"><input type="password" id="TAVILY_API_KEY" autocomplete="new-password" placeholder="输入 Tavily API Key"><span id="TAVILY_API_KEY_status" class="meta">—</span></div><label class="check"><input type="checkbox" id="TAVILY_API_KEY_clear"> 清空本机密钥</label></div>
 <div class="field full-field" id="openrouterKeyRow"><label for="OPENROUTER_API_KEY">OpenRouter API Key <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer" class="text-link">获取密钥 ↗</a></label>

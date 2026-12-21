@@ -10,7 +10,34 @@ from radar.budget import SEARCH_COST, estimate_payload, response_cost, BudgetErr
 
 
 class ProviderError(RuntimeError):
-    pass
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status=status
+
+    @property
+    def terminal(self):
+        return self.status in (400,401,402,403)
+
+
+def search_error_hint(exc, provider):
+    """Fixed, safe user-facing text; never store raw provider responses."""
+    name={"deepseek":"DeepSeek","tavily":"Tavily"}.get(provider,"搜索服务")
+    status=getattr(exc,"status",None)
+    if status==401:
+        return f"{name} HTTP 401：API Key 无效、缺失或不是该服务的 API Key。请在参数设置重新填写官方 API Key，保存后同步配置。"
+    if status==402:
+        return f"{name} HTTP 402：账户余额或额度不足，请检查服务商账户。"
+    if status==403:
+        return f"{name} HTTP 403：服务拒绝访问，请检查账户权限。"
+    if status==400:
+        return f"{name} HTTP 400：请求参数不被接受，请检查配置。"
+    if status==429:
+        return f"{name} HTTP 429：请求过于频繁或达到服务限制，请稍后重试。"
+    if status in (408,500,502,503,504):
+        return f"{name} HTTP {status}：服务暂时不可用，请稍后重试。"
+    if str(exc)=="DeepSeek 月度估算预算不足，已跳过请求":
+        return str(exc)
+    return f"{name}：搜索请求失败，请检查网络、服务商及 API 配置。"
 
 
 def post_json(url, payload, key=None, timeout=35):
@@ -29,7 +56,7 @@ def post_json(url, payload, key=None, timeout=35):
                 raise ProviderError("服务响应格式无效")
             return result
     except urllib.error.HTTPError as exc:
-        raise ProviderError(f"HTTP {exc.code}") from None
+        raise ProviderError(f"HTTP {exc.code}",status=exc.code) from None
     except (OSError, ValueError) as exc:
         raise ProviderError(type(exc).__name__) from None
 
@@ -160,7 +187,14 @@ class ProviderSession:
             except BudgetError as exc: raise ProviderError(str(exc)) from None
         self.usage["search_requests"]+=1
         fn=deepseek_search if self.search_provider=="deepseek" else search
-        rows=fn(query,key,limit,time_range)
+        try:
+            rows=fn(query,key,limit,time_range)
+        except ProviderError as exc:
+            # Documented HTTP rejection of a standalone search is not billed.
+            # Unknown failures still retain their conservative reservation.
+            if self.search_provider=="deepseek" and self.budget is not None and exc.terminal:
+                self.budget.settle(SEARCH_COST,0)
+            raise
         if rows: self.usage["search_with_results"]+=1
         return rows
 

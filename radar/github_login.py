@@ -69,8 +69,31 @@ def login():
     return identity()
 
 
-def fetch_cipher():
-    req=urllib.request.Request(RAW,headers={"User-Agent":"OpenRadar/0.6","Cache-Control":"no-cache"})
+def fetch_cipher_cli():
+    """Use the already authenticated official CLI and GitHub Contents API.
+
+    The output is only the ciphertext. Never print stderr or the login token.
+    This route works independently of raw.githubusercontent.com.
+    """
+    executable=gh_path()
+    if not executable:
+        raise SettingsError("GitHub CLI 不可用")
+    try:
+        result=subprocess.run([executable,"api","--hostname","github.com","-H",
+            "Accept: application/vnd.github.raw+json",
+            "repos/"+REPO+"/contents/"+STATE_PATH+"?ref=main"],
+            stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=25,check=False)
+    except (OSError,subprocess.TimeoutExpired):
+        raise SettingsError("GitHub API 连接失败") from None
+    if result.returncode or not result.stdout:
+        raise SettingsError("GitHub API 无法读取加密结果")
+    if len(result.stdout)>MAX_STATE:
+        raise SettingsError("云端密文超过大小上限")
+    return result.stdout
+
+
+def fetch_cipher_raw():
+    req=urllib.request.Request(RAW,headers={"User-Agent":"OpenRadar/0.7.1","Cache-Control":"no-cache"})
     try:
         with urllib.request.urlopen(req,timeout=25) as response:
             payload=response.read(MAX_STATE+1)
@@ -82,7 +105,21 @@ def fetch_cipher():
             raise SettingsError("云端尚无加密结果。请先同步配置并运行一次云端任务。") from None
         raise SettingsError("读取云端加密结果失败") from None
     except OSError:
-        raise SettingsError("连接 GitHub 加密目录失败。") from None
+        raise SettingsError("GitHub Raw 连接失败") from None
+
+
+def fetch_cipher():
+    # Official API first (same network/login path as configuration sync),
+    # public Raw as a TLS-verified fallback. Never bypass decryption.
+    try:
+        return fetch_cipher_cli()
+    except SettingsError:
+        try:
+            return fetch_cipher_raw()
+        except SettingsError as exc:
+            if "尚无加密结果" in str(exc):
+                raise
+            raise SettingsError("GitHub API 与 Raw 下载均失败。请在概览检查登录及 GitHub 网络；已保留本地历史。") from None
 
 
 def read_private_cloud(directory,fetcher=fetch_cipher):

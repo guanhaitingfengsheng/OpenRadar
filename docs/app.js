@@ -10,6 +10,7 @@ let records = [];
 let loaded = false;
 let loadError = false;
 let initialized = false;
+let attempt = null;
 const cnDate = () => new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Shanghai", year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 
 function empty(title, body) {
@@ -32,8 +33,8 @@ function render() {
     && (!status || r.status === status) && (!priority || r.priority === priority) && (!kind || r.kind === kind));
   byId("resultCount").textContent = "显示 " + rows.length + " 条活动";
   if (!rows.length) {
-    target.append(empty(initialized ? "没有符合筛选条件的活动" : "等待首次搜索",
-      initialized ? "尝试修改筛选条件；没有结果不代表所有平台都没有活动。" : "前往概览，点击同步配置并运行；完成后刷新云端结果。"));
+    target.append(empty(!initialized && attempt?.status==="failed" ? "搜索未成功" : initialized ? "没有符合筛选条件的活动" : "等待首次搜索",
+      !initialized && attempt?.status==="failed" ? "请根据上方错误修正配置。失败不等于没有活动。" : initialized ? "尝试修改筛选条件；没有结果不代表所有平台都没有活动。" : "前往概览，选择本机采集，或运行云端任务后刷新云端结果。"));
     return;
   }
   for (const r of rows) {
@@ -65,7 +66,11 @@ fetch("catalog.json",{cache:"no-store"}).then(res=>{
 }).then(data=>{
   const today = cnDate();
   records=(data.items||[]).filter(r=>!r.deadline||r.deadline>=today);
-  initialized=Boolean(data.updated_at);loaded=true;
+  initialized=Boolean(data.updated_at);loaded=true;attempt=data.last_attempt;
+  if(attempt?.status==="failed"){
+    byId("activityDiagnostic").hidden=false;
+    byId("activityDiagnostic").textContent="最近一次搜索失败："+attempt.message+(initialized?" 当前保留的是之前的结果。":" 尚无成功结果。");
+  }
   byId("updated").textContent=initialized ? "最近搜索："+data.updated_at.replace("T"," ").replace("+08:00"," (UTC+8)") : "尚未完成搜索";
   byId("openCount").textContent=records.filter(r=>r.status==="可能开放").length;
   byId("reviewCount").textContent=records.filter(r=>r.status==="待核实").length;

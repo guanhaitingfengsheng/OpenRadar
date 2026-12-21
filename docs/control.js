@@ -19,8 +19,8 @@ function update(s){
  text("activityTime","最近更新："+(s.activity_updated||"尚未更新").replace("T"," "));
  text("priceTime","最近更新："+(s.prices_updated||"尚未更新").replace("T"," "));
  const providers={deepseek:"DeepSeek",tavily:"Tavily",openrouter:"OpenRouter",off:"关闭"};
- text("searchConfigured",(providers[s.search_provider]||"搜索")+" · "+(s.local_search_configured?"已配置":"待配置"));
- text("aiConfigured",s.ai_provider==="off"?"已关闭":(providers[s.ai_provider]||"AI")+" · "+(s.local_ai_configured?"已配置":"未配置（规则筛选）"));
+ text("searchConfigured",(providers[s.search_provider]||"搜索")+" · "+(s.local_search_configured?"密钥已保存":"待配置"));
+ text("aiConfigured",s.ai_provider==="off"?"已关闭":(providers[s.ai_provider]||"AI")+" · "+(s.local_ai_configured?"密钥已保存":"未配置（规则筛选）"));
  text("activityOpen",s.activity_open_count);text("priceAlerts",s.price_alert_count);
  text("queryCount",s.configured_queries);text("configuredProducts",s.configured_products+" 个商品已启用");
  const u=s.usage||{},has=Object.keys(u).length>0;
@@ -32,6 +32,9 @@ function update(s){
   text(scope+"Budget",b.error?b.error:(scope==="cloud"&&!b.known?"未同步 / ¥"+Number(b.limit||0).toFixed(2):"¥"+Number(b.spent||0).toFixed(4)+" / ¥"+Number(b.limit||0).toFixed(2))+(b.reserved?"（预留）":b.blocked?"（已限额）":""));
   id(scope+"Progress").value=b.error?0:Math.min(1,Number(b.spent||0)/Math.max(.0001,Number(b.limit||0)));
  }
+ const failed=s.activity_attempt?.status==="failed";
+ id("searchDiagnostic").hidden=!failed;
+ text("searchDiagnostic",failed?(s.mode==="cloud"?"云端":"本机")+"最近搜索（"+s.activity_attempt.at.replace("T"," ")+"）失败："+s.activity_attempt.message:"");
  text("taskMessage",reportError||s.message);id("taskMessage").classList.toggle("error",!!reportError);
  text("configPath","配置目录："+s.config_directory);id("dataMode").value=s.mode;
  for(const name of [...Object.keys(actions),"dataMode"])id(name).disabled=s.running||(!s.github_component&&["github_login","github_check","publish","publish_run","pause_cloud","cloud_run"].includes(name));

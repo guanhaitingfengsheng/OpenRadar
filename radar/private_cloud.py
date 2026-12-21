@@ -14,7 +14,7 @@ from radar.main import ROOT, run
 from radar.prices import track, validate_config, PriceError
 from radar.emailer import smtp_config, notify, EmailError
 from radar.settings import DEFAULTS, FIELDS, INTERNAL_FIELDS, V06_FIELDS, validate, SettingsError
-from radar.providers import ProviderError, ProviderSession
+from radar.providers import ProviderError, ProviderSession, search_error_hint
 from radar.budget import BUDGET_FIELDS, MonthlyBudget, uses_deepseek
 
 SECRET_NAME = "OPENRADAR_PRIVATE_CONFIG"
@@ -151,8 +151,12 @@ def run_private(bundle,previous,searcher=run,tracker=track,notifier=notify,now=N
         try:
             state["catalog"]=provider.execute(searcher,bundle["tasks"],previous["catalog"],notify=False,now=now)
             activity_fresh=True
-        except (ProviderError,ValueError,KeyError,OSError):
-            print("活动搜索失败或预算不足，保留旧目录。")
+        except (ProviderError,ValueError,KeyError,OSError) as exc:
+            hint=search_error_hint(exc,provider.search_provider)
+            state["catalog"]=previous["catalog"] | {"last_attempt":{
+                "at":now.isoformat(timespec="minutes"),"status":"failed","message":hint,
+                "usage":dict(provider.usage)}}
+            print("活动搜索失败，保留旧目录。"+hint)
         finally:
             if budget:
                 state["catalog"]=state["catalog"] | {"budget":budget.final()}

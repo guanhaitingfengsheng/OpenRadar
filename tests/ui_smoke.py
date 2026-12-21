@@ -4,6 +4,7 @@ import threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from radar.local_ui import LocalState, create_server
+from radar.main import write_json
 
 def main():
     with tempfile.TemporaryDirectory() as d:
@@ -55,6 +56,12 @@ def main():
                         assert page.locator("#productConfig").is_visible()
                         page.locator("#tabTasks").click()
                     page.screenshot(path=str(screenshots/(name+".png")),full_page=True)
+                write_json(Path(d)/"cloud/catalog.json",{"items":[],"updated_at":None,"last_attempt":{"at":"2026-12-21T14:05+08:00","status":"failed","message":"DeepSeek HTTP 401：API Key 无效。","usage":{}}})
+                page.goto(base+"/control.html")
+                page.locator("#searchDiagnostic").filter(has_text="HTTP 401").wait_for()
+                page.goto(base+"/index.html")
+                page.locator("#activityDiagnostic").filter(has_text="HTTP 401").wait_for()
+                page.get_by_role("heading",name="搜索未成功").wait_for()
                 page.goto(base+"/price.html")
                 page.get_by_role("link",name="配置追踪商品 →").click()
                 assert page.locator("#productConfig").is_visible()

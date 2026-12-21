@@ -45,7 +45,7 @@ function show(s,section){
     else{id(k).value=s.values[k]||"";}
   }
   const searchReady=s.present[s.values.SEARCH_PROVIDER==="deepseek"?"DEEPSEEK_API_KEY":"TAVILY_API_KEY"];
-  id("searchBadge").textContent=searchReady?"已配置":"待配置";
+  id("searchBadge").textContent=searchReady?"密钥已保存":"待配置";
   id("searchBadge").classList.toggle("review",!searchReady);
   providerRows();if(s.values.ENABLE_EMAIL==="true")id("mailDetails").open=true;
   if(section!=="search")showMail(s);

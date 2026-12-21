@@ -13,11 +13,13 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from datetime import datetime
+from radar.clock import zone
 from urllib.parse import urlsplit
 
 from radar.main import load_json, write_json, run
 from radar.prices import validate_config, track, PriceError
-from radar.providers import ProviderError, ProviderSession
+from radar.providers import ProviderError, ProviderSession, search_error_hint
 from radar.budget import BUDGET_FIELDS, MonthlyBudget, uses_deepseek, budget_summary, BudgetError
 from radar.settings import read_settings, visible_settings, update_settings, SettingsError, gh_path
 from radar.private_cloud import validate_tasks
@@ -102,7 +104,8 @@ class LocalState:
                     "price_count": sum(bool(item.get("enabled")) for item in prices.get("items", [])),
                     "local_search_configured": bool(provider.search_key),
                     "local_ai_configured": bool(provider.model_key), "search_provider":provider.search_provider,
-                    "ai_provider":provider.ai_provider, "budgets":budgets, "usage":(activity.get("run") or {}).get("usage",{}),
+                    "ai_provider":provider.ai_provider, "budgets":budgets, "usage":(activity.get("last_attempt") or activity.get("run") or {}).get("usage",{}),
+                    "activity_attempt":activity.get("last_attempt"),
                     "activity_open_count":sum(r.get("status")=="可能开放" for r in activity.get("items",[])),
                     "price_alert_count":sum(bool(r.get("enabled") and r.get("alert_met")) for r in prices.get("items",[])),
                     "configured_products":sum(bool(r.get("enabled")) for r in self.get_monitor()["prices"].get("products",[])),
@@ -187,6 +190,10 @@ class LocalState:
                     write_json(self.directory / "cloud/prices.json", prices)
                     self.view = "cloud"
                 notes.append("云端密文已下载并在本机解密，目录已更新。")
+                if (catalog.get("last_attempt") or {}).get("status")=="failed":
+                    notes.append("最近一次云端搜索失败："+catalog["last_attempt"]["message"])
+                elif not catalog.get("updated_at"):
+                    notes.append("尚无成功的云端活动搜索结果；请检查 GitHub 运行记录。")
             elif action in ("github_login","github_check"):
                 try:
                     account = login() if action=="github_login" else identity()
@@ -245,8 +252,11 @@ class LocalState:
                         notes.append("活动搜索完成。")
                     except BudgetError as exc:
                         notes.append(str(exc))
-                    except (ProviderError,ValueError,KeyError,OSError):
-                        notes.append("活动搜索失败或预算不足，保留原记录。")
+                    except (ProviderError,ValueError,KeyError,OSError) as exc:
+                        hint=search_error_hint(exc,provider.search_provider)
+                        notes.append("活动搜索失败，保留原记录。"+hint)
+                        data=old | {"last_attempt":{"at":datetime.now(zone("Asia/Shanghai")).isoformat(timespec="minutes"),
+                            "status":"failed","message":hint,"usage":dict(provider.usage)}}
                     finally:
                         if budget:
                             data=data | {"budget":budget.final()}

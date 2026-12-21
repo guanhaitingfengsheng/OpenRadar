@@ -32,21 +32,27 @@ def run(config, catalog, search_key, model_key="", notify=False,
              for q in t["queries"]][:options["max_queries"]]
     existing = {r["id"]: r for r in catalog.get("items", [])}
     candidates = {}
-    failures = 0
+    successes = 0
+    last_error = None
     for task, query in tasks:
         try:
             results = search_fn(query, search_key, options["max_results"], options["time_range"])
         except ProviderError as exc:
             print(f"搜索失败：{exc}")
-            failures += 1
+            last_error=exc
+            if exc.terminal:
+                break  # Authentication/permissions/billing: do not repeat.
             continue
+        successes += 1
         for result in results:
             item = collect(result, task)
             if item and (item["id"] not in candidates or
                          len(item["content"]) > len(candidates[item["id"]]["content"])):
                 candidates[item["id"]] = item
-    if not tasks or failures == len(tasks):
-        raise ProviderError("全部搜索失败或无启用任务；已保留原目录")
+    if not successes:
+        if last_error is not None:
+            raise last_error
+        raise ProviderError("无启用任务；已保留原目录")
     recheck = (now.date() - timedelta(days=options["recheck_days"])).isoformat()
     pending = []
     updates = []
@@ -72,6 +78,7 @@ def run(config, catalog, search_key, model_key="", notify=False,
             except ProviderError as exc:
                 print(f"AI 提取失败，保留关键词候选：{exc}")
                 ai_errors += 1
+                if exc.terminal: break
     for item in pending:
         old = existing.get(item["id"])
         result = extract(item, ai.get(item["id"]), today, config["priority_keywords"])
@@ -86,7 +93,7 @@ def run(config, catalog, search_key, model_key="", notify=False,
             updates.append({"id": item["id"], "discard": True})
     rows = merge(list(existing.values()), updates, today, options["retention_days"])
     new_open = [r for r in rows if r["id"] not in existing and r["status"] == "可能开放"]
-    print(f"搜索 {len(tasks)-failures}/{len(tasks)}，候选 {len(candidates)}，新增可能开放 {len(new_open)}")
+    print(f"搜索 {successes}/{len(tasks)}，候选 {len(candidates)}，新增可能开放 {len(new_open)}")
     if notify:
         token, chat_id = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
         unsent = [r for r in rows if r["status"] == "可能开放" and not r.get("notified")]
@@ -103,7 +110,7 @@ def run(config, catalog, search_key, model_key="", notify=False,
                 print(f"推送失败，下次重试：{exc}")
     return {
         "updated_at": now.isoformat(timespec="minutes"), "items": rows,
-        "run": {"queries": len(tasks), "successful_queries": len(tasks)-failures,
+        "run": {"queries": len(tasks), "successful_queries": successes,
                 "candidates": len(candidates), "new_open": len(new_open),
                 "ai_enabled": bool(model_key), "ai_errors": ai_errors}
     }
