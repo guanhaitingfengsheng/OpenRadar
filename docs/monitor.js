@@ -44,6 +44,16 @@ function render(){
  });
 }
 async function api(path,obj){const o={cache:"no-store",headers:{"X-OpenRadar-Token":token}};if(obj!==undefined){o.method="POST";o.headers["Content-Type"]="application/json";o.body=JSON.stringify(obj);}const r=await fetch(path,o),v=await r.json();if(!r.ok)throw Error(v.error||"请求失败");return v;}
+for(let h=0;h<24;h++){const o=el("option",null,String(h).padStart(2,"0")+":17");o.value=h;id("schedule_hour").append(o);}
+function showSchedule(){
+ if(!data)return;
+ const p=data.tasks.schedule;
+ id("schedulePreview").textContent=!Number.isInteger(p.interval_days)||p.interval_days<0||p.interval_days>30?"请输入 0–30 天":p.interval_days===0?"仅手动":(p.interval_days===1?"每天":"每 "+p.interval_days+" 天")+" · "+String(p.hour).padStart(2,"0")+":17";
+ id("schedule_hour").disabled=p.interval_days===0;
+}
+for(const [field,key] of [["interval_days","interval_days"],["schedule_hour","hour"]])id(field).oninput=()=>{
+ if(data){data.tasks.schedule[key]=id(field).value===""?null:Number(id(field).value);dirty=true;showSchedule();msg("有未保存的更改。");}
+};
 const searchFields=["max_queries","max_results","max_classifications","time_range"];
 for(const k of searchFields)id(k).oninput=()=>{if(data){data.tasks.search[k]=k==="time_range"?id(k).value:Number(id(k).value);dirty=true;msg("有未保存的更改。");}};
 for(const k of ["min_quota","include_unknown_quota"])id(k).oninput=()=>{if(data){data.tasks.review[k]=k==="min_quota"?Number(id(k).value):id(k).checked;dirty=true;msg("有未保存的更改。");}};
@@ -53,7 +63,7 @@ id("addProduct").onclick=()=>{if(data){data.prices.products.push({id:uid("p"),na
 id("save").disabled=true;
 id("save").onclick=async()=>{try{data=await api("/api/monitor",data);dirty=false;msg("保存成功。返回监控中心同步配置后，云端才会更新。");}catch(e){msg(e.message,true);}};
 window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue="";}});
-(async()=>{try{token=(await api("/api/status")).token;data=await api("/api/monitor");id("keywords").value=data.tasks.priority_keywords.join("，");for(const k of searchFields)id(k).value=data.tasks.search[k];id("min_quota").value=data.tasks.review?.min_quota??5;id("include_unknown_quota").checked=data.tasks.review?.include_unknown_quota??true;render();id("save").disabled=false;msg("本机配置已载入。");}catch(e){msg("无法读取本机配置。请启动 OpenRadar。",true);}})();
+(async()=>{try{token=(await api("/api/status")).token;data=await api("/api/monitor");id("keywords").value=data.tasks.priority_keywords.join("，");for(const k of searchFields)id(k).value=data.tasks.search[k];id("interval_days").value=data.tasks.schedule.interval_days;id("schedule_hour").value=data.tasks.schedule.hour;showSchedule();id("min_quota").value=data.tasks.review?.min_quota??5;id("include_unknown_quota").checked=data.tasks.review?.include_unknown_quota??true;render();id("save").disabled=false;msg("本机配置已载入。");}catch(e){msg("无法读取本机配置。请启动 OpenRadar。",true);}})();
 
 function tab(product){
  id("taskConfig").hidden=product;id("productConfig").hidden=!product;

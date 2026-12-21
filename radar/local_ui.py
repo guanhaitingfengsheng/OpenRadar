@@ -16,6 +16,7 @@ from pathlib import Path
 from datetime import datetime
 from radar.clock import zone
 from radar.review import review_policy, reviewed_items, passes_quota
+from radar.schedule import schedule_policy, LEGACY_SCHEDULE, last_cloud_attempt, plan_slot
 from urllib.parse import urlsplit
 
 from radar.main import load_json, write_json, run
@@ -72,7 +73,8 @@ class LocalState:
         initialize(directory)
         self.fetcher = fetcher or (lambda: read_private_cloud(self.directory))
         self.github_account = None
-        self.cloud_enabled = (load_json(directory/"cloud_control.json").get("enabled") if (directory/"cloud_control.json").exists() else None)
+        self.cloud_control=load_json(directory/"cloud_control.json") if (directory/"cloud_control.json").exists() else {}
+        self.cloud_enabled=self.cloud_control.get("enabled")
         self.lock = threading.RLock()
         self.token = secrets.token_urlsafe(32)
         self.view = "cloud"
@@ -103,7 +105,17 @@ class LocalState:
             for scope in ("cloud","local"):
                 record=load_json(self.directory/scope/"catalog.json").get("budget")
                 budgets[scope]=budget_summary(budget_keys,record,scope)
-            return {"mode": self.view, "running": self.running, "message": self.message,
+            desired=schedule_policy(load_json(self.directory/"tasks.json"))
+            synced=self.cloud_control.get("schedule") or (LEGACY_SCHEDULE if self.cloud_enabled is not None else None)
+            cloud_history={name:load_json(self.directory/"cloud"/(name+".json")) for name in ("catalog","prices")}
+            last=last_cloud_attempt(cloud_history)
+            now=datetime.now(zone("Asia/Shanghai"))
+            slot=plan_slot(synced,cloud_history,now) if self.cloud_enabled and synced else None
+            schedule={"local":desired,"synced":synced,"pending":synced!=desired,
+                      "last":last.isoformat(timespec="minutes") if last else None,
+                      "next":slot.isoformat(timespec="minutes") if slot else None,
+                      "due":bool(slot and slot<=now)}
+            return {"mode": self.view, "running": self.running, "message": self.message, "schedule":schedule,
                     "action": self.action, "token": self.token,
                     "activity_updated": activity.get("updated_at"),
                     "prices_updated": prices.get("updated_at"),
@@ -131,7 +143,7 @@ class LocalState:
     def get_monitor(self):
         with self.lock:
             tasks=load_json(self.directory/"tasks.json")
-            return {"tasks":tasks | {"review":review_policy(tasks)},
+            return {"tasks":tasks | {"review":review_policy(tasks),"schedule":schedule_policy(tasks)},
                     "prices":load_json(self.directory/"prices_config.json")}
 
     def save_monitor(self,data):
@@ -140,7 +152,7 @@ class LocalState:
                 raise SettingsError("任务运行中，暂时不能修改监控配置")
             validate_tasks(data["tasks"])
             validate_config(data["prices"])
-            write_json(self.directory/"tasks.json",data["tasks"])
+            write_json(self.directory/"tasks.json",data["tasks"] | {"schedule":schedule_policy(data["tasks"])})
             write_json(self.directory/"prices_config.json",data["prices"])
             self.message="监控配置已保存本机，点击同步全部配置后才会更新云端。"
             return self.get_monitor()
@@ -177,7 +189,7 @@ class LocalState:
                 "sync":"正在同步 GitHub 目录…", "scan":"正在运行本地监控…",
                 "github_login":"正在连接 GitHub 官方登录，请在浏览器中完成授权。",
                 "github_check":"正在验证 GitHub 账号与仓库权限…",
-                "publish":"正在同步全部私密配置并开启每日云端监控…",
+                "publish":"正在同步全部私密配置和自动运行周期…",
                 "publish_run":"正在同步全部私密配置并启动首次云端监控…",
                 "pause_cloud":"正在暂停云端自动监控…",
                 "cloud_run":"正在请求 GitHub 立即运行监控…",
@@ -220,12 +232,19 @@ class LocalState:
                     with self.lock:
                         self.github_account=account
                         self.cloud_enabled=enabled
-                        write_json(self.directory/"cloud_control.json",{"enabled":enabled})
-                    notes.append("私密配置已同步；云端每日监控已开启。" if enabled else "私密配置已同步；云端监控已暂停。")
+                        policy=schedule_policy(load_json(self.directory/"tasks.json"))
+                        self.cloud_control={"enabled":enabled,"schedule":policy}
+                        write_json(self.directory/"cloud_control.json",self.cloud_control)
+                    notes.append("私密配置和运行周期已同步；"+("云端自动监控已开启。" if policy["interval_days"] else "仅允许手动运行。") if enabled else "私密配置已同步；云端监控已暂停。")
                     if action=="publish_run":
                         dispatch()
                         notes.append("已请求 GitHub 执行首次任务，稍后可同步加密结果。")
                 except SettingsError as exc:
+                    if "运行时间路由同步失败" in str(exc):
+                        with self.lock:
+                            self.cloud_enabled=None
+                            self.cloud_control={}
+                            write_json(self.directory/"cloud_control.json",{})
                     notes.append(str(exc))
             elif action == "cloud_run":
                 try:

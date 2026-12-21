@@ -47,8 +47,11 @@ class PrivateCloudTests(unittest.TestCase):
     def test_one_secret_and_saved_key(self):
         invoked=Mock(return_value=True)
         sync_all(self.directory,query_fn=lambda args: [],invoke=invoked)
-        invoked.assert_called_once()
-        args,payload=invoked.call_args.args
+        self.assertEqual(invoked.call_count,2)
+        args,payload=invoked.call_args_list[0].args
+        route_args,route=invoked.call_args_list[1].args
+        self.assertEqual(route_args[:3],["variable","set","OPENRADAR_SCHEDULE_CRON"])
+        self.assertEqual(route,"17 1 * * *")
         self.assertEqual(args[:3],["secret","set",SECRET_NAME])
         bundle=json.loads(payload)
         self.assertEqual(bundle["settings"]["TAVILY_API_KEY"],"fake-fixture-only")

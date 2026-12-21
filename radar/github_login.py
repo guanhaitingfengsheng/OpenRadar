@@ -12,6 +12,7 @@ from radar.main import load_json
 from radar.providers import ProviderSession
 from radar.settings import REPO, SettingsError, gh_path, _gh, read_settings, save_values
 from radar.private_cloud import SECRET_NAME, STATE_PATH, MAX_STATE, make_bundle, decrypt_state
+from radar.schedule import schedule_policy, routing_value, SCHEDULE_VARIABLE
 
 TARGET="github.com/"+REPO
 RAW="https://raw.githubusercontent.com/"+REPO+"/main/"+STATE_PATH
@@ -144,7 +145,8 @@ def sync_all(directory,enabled=True,query_fn=query,invoke=_gh,fetcher=fetch_ciph
         settings["RADAR_STATE_KEY"]=key
     elif cloud_exists:
         decrypt_state(fetcher(),key)  # do not overwrite key for existing history
-    bundle=make_bundle(settings,load_json(directory/"tasks.json"),load_json(directory/"prices_config.json"),key,enabled)
+    task_config=load_json(directory/"tasks.json")
+    bundle=make_bundle(settings,task_config,load_json(directory/"prices_config.json"),key,enabled)
     provider=ProviderSession(settings)
     tasks=load_json(directory/"tasks.json")["tasks"]
     products=load_json(directory/"prices_config.json")["products"]
@@ -157,6 +159,11 @@ def sync_all(directory,enabled=True,query_fn=query,invoke=_gh,fetcher=fetch_ciph
     save_values(directory,settings)
     if not invoke(["secret","set",SECRET_NAME,"--repo",TARGET,"--app","actions"],bundle):
         raise SettingsError("GitHub 私密配置同步失败；密钥已安全保存在本机，可重试。")
+    # Only the non-sensitive cron selector is a GitHub Actions variable.
+    # Secret is written first; Python checks the triggering cron against the
+    # secret, so a failed routing update cannot run at an unintended time.
+    if not invoke(["variable","set",SCHEDULE_VARIABLE,"--repo",TARGET],routing_value(schedule_policy(task_config),enabled)):
+        raise SettingsError("私密配置已同步，但运行时间路由同步失败。请检查 GitHub 权限并重试；不匹配的定时触发将跳过。")
     return True
 
 

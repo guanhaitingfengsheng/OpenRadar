@@ -78,7 +78,8 @@ class DeepSeekTests(unittest.TestCase):
             with patch("radar.github_login.Fernet.generate_key",return_value=Fernet.generate_key()):
                 calls=[]
                 sync_all(p,query_fn=lambda args:[],invoke=lambda args,value:calls.append((args,value)) or True)
-            self.assertEqual(len(calls),1)
+            self.assertEqual(len(calls),2)
+            self.assertEqual(calls[1][1],"17 1 * * *")
             self.assertEqual(calls[0][0][2],"OPENRADAR_PRIVATE_CONFIG")
             self.assertEqual(json.loads(calls[0][1])["settings"]["DEEPSEEK_API_KEY"],"fixture-only")
             self.assertNotIn("fixture-only",str(calls[0][0]))

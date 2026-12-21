@@ -25,6 +25,10 @@ def main():
                     page.goto(base+"/"+name)
                     page.wait_for_timeout(400)
                     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),name
+                    if name=="control.html":
+                        page.locator("#cloudSchedule").filter(has_text="每 3 天").wait_for()
+                        assert page.locator("#publish").inner_text()=="同步配置 →"
+                        assert page.locator("#nextSchedule").is_visible()
                     if name=="settings.html":
                         page.locator("#presetDeepSeek").click()
                         page.locator("#DEEPSEEK_API_KEY").fill("local-browser-fixture")
@@ -55,6 +59,22 @@ def main():
                         page.locator("#tabProducts").click()
                         assert page.locator("#productConfig").is_visible()
                         page.locator("#tabTasks").click()
+                        assert page.locator("#interval_days").input_value()=="3"
+                        assert page.locator("#schedule_hour").input_value()=="9"
+                        page.locator("#interval_days").fill("7")
+                        page.locator("#schedule_hour").select_option("18")
+                        page.locator("#schedulePreview").filter(has_text="18:17").wait_for()
+                        page.locator("#save").click()
+                        page.locator("#message").filter(has_text="保存成功").wait_for()
+                        page.reload()
+                        page.locator("#message").filter(has_text="本机配置已载入").wait_for()
+                        assert page.locator("#interval_days").input_value()=="7"
+                        assert page.locator("#schedule_hour").input_value()=="18"
+                        page.locator("#interval_days").fill("0")
+                        assert page.locator("#schedule_hour").is_disabled()
+                        page.locator("#schedulePreview").filter(has_text="仅手动").wait_for()
+                        page.locator("#interval_days").fill("3")
+                        page.locator("#schedule_hour").select_option("9")
                         assert page.locator("#min_quota").input_value()=="5"
                         page.locator("#min_quota").fill("8")
                         page.locator("#save").click()

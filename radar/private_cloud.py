@@ -17,6 +17,7 @@ from radar.settings import DEFAULTS, FIELDS, INTERNAL_FIELDS, V06_FIELDS, valida
 from radar.providers import ProviderError, ProviderSession, search_error_hint
 from radar.budget import BUDGET_FIELDS, MonthlyBudget, uses_deepseek
 from radar.review import review_policy
+from radar.schedule import schedule_policy, decide, mark_attempt
 
 SECRET_NAME = "OPENRADAR_PRIVATE_CONFIG"
 STATE_PATH = "state/cloud.enc"
@@ -36,6 +37,7 @@ def validate_tasks(config):
         if config["timezone"] != "Asia/Shanghai":
             raise ValueError
         review_policy(config)
+        schedule_policy(config)
         opts = config["search"]
         for key, lo, hi in (("max_queries",1,6),("max_results",1,8),
                             ("max_classifications",0,16),("recheck_days",1,30),
@@ -65,7 +67,7 @@ def validate_tasks(config):
         if not isinstance(keywords,list) or len(keywords)>50 or any(not isinstance(k,str) or len(k)>80 for k in keywords):
             raise ValueError
     except (ValueError,KeyError,TypeError):
-        raise SettingsError("搜索配置不合法：检查名额筛选和搜索词（最多6条）、结果数（最多8个）、AI候选（最多16条）。") from None
+        raise SettingsError("搜索配置不合法：检查自动运行周期、名额筛选和搜索词（最多6条）、结果数（最多8个）、AI候选（最多16条）。") from None
     return config
 
 
@@ -97,7 +99,7 @@ def validate_bundle(bundle):
 def make_bundle(settings,tasks,prices,key,enabled=True):
     bundle={"version":1,"enabled":bool(enabled),
             "settings":{k:settings.get(k,DEFAULTS[k]) for k in FIELDS-INTERNAL_FIELDS},
-            "tasks":tasks,"prices":prices,"state_key":key}
+            "tasks":tasks | {"schedule":schedule_policy(tasks)},"prices":prices,"state_key":key}
     validate_bundle(bundle)
     raw=encode_json(bundle)
     if len(raw)>MAX_SECRET:
@@ -194,7 +196,7 @@ def write_encrypted(path,state,key):
         if os.path.exists(temp): os.unlink(temp)
 
 
-def reserve_cloud(path,state,key):
+def reserve_cloud(path,state,key,message="chore: reserve encrypted monitoring budget"):
     # Workflow concurrency serializes cloud runs. A push must complete before
     # any DeepSeek request; if the branch changed, fail closed.
     if os.environ.get("GITHUB_ACTIONS")!="true":
@@ -203,14 +205,14 @@ def reserve_cloud(path,state,key):
     commands=[
         ["git","add","--",STATE_PATH],
         ["git","-c","user.name=github-actions[bot]","-c","user.email=41898282+github-actions[bot]@users.noreply.github.com",
-         "commit","-m","chore: reserve encrypted monitoring budget"],
+         "commit","-m",message],
         ["git","push"],
     ]
     try:
         for command in commands:
             subprocess.run(command,cwd=ROOT,check=True,timeout=60,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     except (OSError,subprocess.SubprocessError):
-        raise SettingsError("云端预算预留保存失败，已阻止 API 请求") from None
+        raise SettingsError("云端运行记录保存失败，已阻止 API 请求") from None
 
 
 def main():
@@ -222,12 +224,25 @@ def main():
         bundle=validate_bundle(json.loads(secret))
         path=ROOT/STATE_PATH
         old=decrypt_state(path.read_bytes(),bundle["state_key"]) if path.exists() else EMPTY_STATE
+        now=datetime.now(zone("Asia/Shanghai"))
+        event=os.environ.get("GITHUB_EVENT_NAME","")
+        scheduled_cron=os.environ.get("OPENRADAR_TRIGGER_CRON","")
+        policy=schedule_policy(bundle["tasks"],legacy=True)
+        allowed,reason=decide(policy,old,event,scheduled_cron,now,bundle["enabled"])
+        print(reason)
+        if not allowed:
+            return
+        prepared=mark_attempt(old,now,event)
+        # An interrupted/failed run still counts as an attempt; do not repeat
+        # paid requests just because there was no successful catalog update.
+        reserve_cloud(path,prepared,bundle["state_key"],"chore: record encrypted monitoring attempt")
         reserved=False
         def checkpoint(state):
             nonlocal reserved
             reserve_cloud(path,state,bundle["state_key"])
             reserved=True
-        updated,changed=run_private(bundle,old,reserve_hook=checkpoint)
+        updated,changed=run_private(bundle,prepared,now=now,reserve_hook=checkpoint)
+        updated=updated | {"catalog":updated["catalog"] | {"schedule_state":prepared["catalog"]["schedule_state"]}}
         if changed or reserved:
             write_encrypted(path,updated,bundle["state_key"])
             print("加密状态已更新。")

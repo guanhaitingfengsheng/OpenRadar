@@ -45,5 +45,9 @@
   "review": {
     "min_quota": 5,
     "include_unknown_quota": true
+  },
+  "schedule": {
+    "interval_days": 3,
+    "hour": 9
   }
 }

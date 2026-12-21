@@ -1,16 +1,40 @@
-name: OpenRadar daily search
+name: OpenRadar scheduled search
 on:
   schedule:
-    - cron: '17 1 * * *'  # UTC 01:17 = 北京时间 09:17
+    # Hour-specific events allow selection before a runner is allocated.
+    - cron: '17 0 * * *'
+    - cron: '17 1 * * *'
+    - cron: '17 2 * * *'
+    - cron: '17 3 * * *'
+    - cron: '17 4 * * *'
+    - cron: '17 5 * * *'
+    - cron: '17 6 * * *'
+    - cron: '17 7 * * *'
+    - cron: '17 8 * * *'
+    - cron: '17 9 * * *'
+    - cron: '17 10 * * *'
+    - cron: '17 11 * * *'
+    - cron: '17 12 * * *'
+    - cron: '17 13 * * *'
+    - cron: '17 14 * * *'
+    - cron: '17 15 * * *'
+    - cron: '17 16 * * *'
+    - cron: '17 17 * * *'
+    - cron: '17 18 * * *'
+    - cron: '17 19 * * *'
+    - cron: '17 20 * * *'
+    - cron: '17 21 * * *'
+    - cron: '17 22 * * *'
+    - cron: '17 23 * * *'
   workflow_dispatch:
-concurrency:
-  group: openradar-private
-  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
   search:
-    if: github.ref_name == github.event.repository.default_branch
+    if: github.ref_name == github.event.repository.default_branch && (github.event_name == 'workflow_dispatch' || github.event.schedule == (vars.OPENRADAR_SCHEDULE_CRON || '17 1 * * *'))
+    concurrency:
+      group: openradar-private
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -25,6 +49,7 @@ jobs:
       - name: Run private monitoring
         env:
           OPENRADAR_PRIVATE_CONFIG: ${{ secrets.OPENRADAR_PRIVATE_CONFIG }}
+          OPENRADAR_TRIGGER_CRON: ${{ github.event.schedule }}
           PYTHONUTF8: '1'
         run: python -m radar.private_cloud
       - name: Commit encrypted results only
