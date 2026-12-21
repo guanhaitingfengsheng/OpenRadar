@@ -46,13 +46,14 @@ function render(){
 async function api(path,obj){const o={cache:"no-store",headers:{"X-OpenRadar-Token":token}};if(obj!==undefined){o.method="POST";o.headers["Content-Type"]="application/json";o.body=JSON.stringify(obj);}const r=await fetch(path,o),v=await r.json();if(!r.ok)throw Error(v.error||"请求失败");return v;}
 const searchFields=["max_queries","max_results","max_classifications","time_range"];
 for(const k of searchFields)id(k).oninput=()=>{if(data){data.tasks.search[k]=k==="time_range"?id(k).value:Number(id(k).value);dirty=true;msg("有未保存的更改。");}};
+for(const k of ["min_quota","include_unknown_quota"])id(k).oninput=()=>{if(data){data.tasks.review[k]=k==="min_quota"?Number(id(k).value):id(k).checked;dirty=true;msg("有未保存的更改。");}};
 id("keywords").oninput=()=>{if(data){data.tasks.priority_keywords=id("keywords").value.split(/[,，]/).map(x=>x.trim()).filter(Boolean);dirty=true;}};
 id("addTask").onclick=()=>{if(data){data.tasks.tasks.push({name:"新搜索任务",enabled:true,queries:[]});render();dirty=true;}};
 id("addProduct").onclick=()=>{if(data){data.prices.products.push({id:uid("p"),name:"",enabled:false,currency:"CNY",anchor_price:null,alert_drop_percent:"10",alert_enabled:true,sources:[{id:uid("s"),name:"",url:"",match_field:"mpn",match_value:""}]});render();dirty=true;}};
 id("save").disabled=true;
 id("save").onclick=async()=>{try{data=await api("/api/monitor",data);dirty=false;msg("保存成功。返回监控中心同步配置后，云端才会更新。");}catch(e){msg(e.message,true);}};
 window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue="";}});
-(async()=>{try{token=(await api("/api/status")).token;data=await api("/api/monitor");id("keywords").value=data.tasks.priority_keywords.join("，");for(const k of searchFields)id(k).value=data.tasks.search[k];render();id("save").disabled=false;msg("本机配置已载入。");}catch(e){msg("无法读取本机配置。请启动 OpenRadar。",true);}})();
+(async()=>{try{token=(await api("/api/status")).token;data=await api("/api/monitor");id("keywords").value=data.tasks.priority_keywords.join("，");for(const k of searchFields)id(k).value=data.tasks.search[k];id("min_quota").value=data.tasks.review?.min_quota??5;id("include_unknown_quota").checked=data.tasks.review?.include_unknown_quota??true;render();id("save").disabled=false;msg("本机配置已载入。");}catch(e){msg("无法读取本机配置。请启动 OpenRadar。",true);}})();
 
 function tab(product){
  id("taskConfig").hidden=product;id("productConfig").hidden=!product;

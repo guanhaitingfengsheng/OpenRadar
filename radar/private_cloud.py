@@ -16,6 +16,7 @@ from radar.emailer import smtp_config, notify, EmailError
 from radar.settings import DEFAULTS, FIELDS, INTERNAL_FIELDS, V06_FIELDS, validate, SettingsError
 from radar.providers import ProviderError, ProviderSession, search_error_hint
 from radar.budget import BUDGET_FIELDS, MonthlyBudget, uses_deepseek
+from radar.review import review_policy
 
 SECRET_NAME = "OPENRADAR_PRIVATE_CONFIG"
 STATE_PATH = "state/cloud.enc"
@@ -34,6 +35,7 @@ def validate_tasks(config):
     try:
         if config["timezone"] != "Asia/Shanghai":
             raise ValueError
+        review_policy(config)
         opts = config["search"]
         for key, lo, hi in (("max_queries",1,6),("max_results",1,8),
                             ("max_classifications",0,16),("recheck_days",1,30),
@@ -63,7 +65,7 @@ def validate_tasks(config):
         if not isinstance(keywords,list) or len(keywords)>50 or any(not isinstance(k,str) or len(k)>80 for k in keywords):
             raise ValueError
     except (ValueError,KeyError,TypeError):
-        raise SettingsError("搜索配置不合法：最多 6 条启用搜索词、8 个结果、16 条 AI 候选；请检查各项设置。") from None
+        raise SettingsError("搜索配置不合法：检查名额筛选和搜索词（最多6条）、结果数（最多8个）、AI候选（最多16条）。") from None
     return config
 
 

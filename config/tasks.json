@@ -29,6 +29,21 @@
     }
   ],
   "priority_keywords": [
-    "STM32", "S32K", "AURIX", "RH850", "C2000", "CAN FD", "CAN-FD", "车规", "电机控制", "数字电源", "高边开关", "电流采样"
-  ]
+    "STM32",
+    "S32K",
+    "AURIX",
+    "RH850",
+    "C2000",
+    "CAN FD",
+    "CAN-FD",
+    "车规",
+    "电机控制",
+    "数字电源",
+    "高边开关",
+    "电流采样"
+  ],
+  "review": {
+    "min_quota": 5,
+    "include_unknown_quota": true
+  }
 }

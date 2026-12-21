@@ -80,4 +80,4 @@ class ConnectionTests(unittest.TestCase):
             write_json(p/"cloud/catalog.json",snapshot)
             state._execute("sync")
             self.assertIn("下载均失败",state.status()["message"])
-            self.assertEqual(state.catalog("catalog.json"),snapshot)
+            self.assertEqual(load_json(p/"cloud/catalog.json"),snapshot)

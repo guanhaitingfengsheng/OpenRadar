@@ -55,6 +55,16 @@ def main():
                         page.locator("#tabProducts").click()
                         assert page.locator("#productConfig").is_visible()
                         page.locator("#tabTasks").click()
+                        assert page.locator("#min_quota").input_value()=="5"
+                        page.locator("#min_quota").fill("8")
+                        page.locator("#save").click()
+                        page.locator("#message").filter(has_text="保存成功").wait_for()
+                        page.reload()
+                        page.locator("#message").filter(has_text="本机配置已载入").wait_for()
+                        assert page.locator("#min_quota").input_value()=="8"
+                        page.locator("#min_quota").fill("5")
+                        page.locator("#save").click()
+                        page.locator("#message").filter(has_text="保存成功").wait_for()
                     page.screenshot(path=str(screenshots/(name+".png")),full_page=True)
                 write_json(Path(d)/"cloud/catalog.json",{"items":[],"updated_at":None,"last_attempt":{"at":"2026-12-21T14:05+08:00","status":"failed","message":"DeepSeek HTTP 401：API Key 无效。","usage":{}}})
                 page.goto(base+"/control.html")
@@ -62,6 +72,27 @@ def main():
                 page.goto(base+"/index.html")
                 page.locator("#activityDiagnostic").filter(has_text="HTTP 401").wait_for()
                 page.get_by_role("heading",name="搜索未成功").wait_for()
+                records=[
+                    {"id":"small","title":"少名额测试","evidence":"试用名额2个","status":"待核实","kind":"不明确"},
+                    {"id":"large","title":"高机会测试","evidence":"试用名额10个，先到先得","status":"待核实","kind":"不明确"},
+                    {"id":"unknown","title":"未知名额测试","evidence":"名额未公布","status":"待核实","kind":"不明确"},
+                    {"id":"expired","title":"过期测试","evidence":"报名截止：2000年1月1日","status":"待核实","kind":"不明确"},
+                ]
+                for record in records:
+                    record.update(url="https://example.org/"+record["id"],source="example.org",task="test",first_seen="2026-12-21",last_seen="2026-12-21",conditions="测试",analysis="关键词候选")
+                write_json(Path(d)/"cloud/catalog.json",{"items":records,"updated_at":"2026-12-21T14:05+08:00"})
+                page.goto(base+"/index.html")
+                page.get_by_role("heading",name="高机会测试").wait_for()
+                assert page.get_by_role("heading",name="少名额测试").count()==0
+                assert page.get_by_role("heading",name="过期测试").count()==0
+                page.locator("#quotaFilter").fill("1")
+                page.get_by_role("heading",name="少名额测试").wait_for()
+                page.locator("#opportunityFilter").select_option("较高")
+                assert page.locator("#results .card").count()==1
+                page.locator("#opportunityFilter").select_option("")
+                page.locator("#unknownQuota").uncheck()
+                assert page.get_by_role("heading",name="未知名额测试").count()==0
+                page.screenshot(path=str(screenshots/"review-results.png"),full_page=True)
                 page.goto(base+"/price.html")
                 page.get_by_role("link",name="配置追踪商品 →").click()
                 assert page.locator("#productConfig").is_visible()

@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from datetime import datetime
 from radar.clock import zone
+from radar.review import review_policy, reviewed_items, passes_quota
 from urllib.parse import urlsplit
 
 from radar.main import load_json, write_json, run
@@ -81,7 +82,12 @@ class LocalState:
 
     def catalog(self, name):
         with self.lock:
-            return load_json(self.directory / self.view / name)
+            value=load_json(self.directory / self.view / name)
+            if name=="catalog.json":
+                policy=review_policy(load_json(self.directory/"tasks.json"))
+                today=datetime.now(zone("Asia/Shanghai")).date().isoformat()
+                value=value | {"items":reviewed_items(value.get("items",[]),today),"review":policy}
+            return value
 
     def status(self):
         with self.lock:
@@ -90,6 +96,7 @@ class LocalState:
             except (OSError, UnicodeError, SettingsError):
                 keys = {}
             activity, prices = self.catalog("catalog.json"), self.catalog("prices.json")
+            visible=[r for r in activity.get("items",[]) if passes_quota(r,activity["review"])]
             provider=ProviderSession(keys)
             budget_keys={k:v for k,v in keys.items() if v}
             budgets={}
@@ -100,13 +107,13 @@ class LocalState:
                     "action": self.action, "token": self.token,
                     "activity_updated": activity.get("updated_at"),
                     "prices_updated": prices.get("updated_at"),
-                    "activity_count": len(activity.get("items", [])),
+                    "activity_count": len(visible),
                     "price_count": sum(bool(item.get("enabled")) for item in prices.get("items", [])),
                     "local_search_configured": bool(provider.search_key),
                     "local_ai_configured": bool(provider.model_key), "search_provider":provider.search_provider,
                     "ai_provider":provider.ai_provider, "budgets":budgets, "usage":(activity.get("last_attempt") or activity.get("run") or {}).get("usage",{}),
                     "activity_attempt":activity.get("last_attempt"),
-                    "activity_open_count":sum(r.get("status")=="可能开放" for r in activity.get("items",[])),
+                    "activity_open_count":sum(r.get("status")=="可能开放" for r in visible),
                     "price_alert_count":sum(bool(r.get("enabled") and r.get("alert_met")) for r in prices.get("items",[])),
                     "configured_products":sum(bool(r.get("enabled")) for r in self.get_monitor()["prices"].get("products",[])),
                     "configured_queries":sum(len(t.get("queries",[])) for t in self.get_monitor()["tasks"].get("tasks",[]) if t.get("enabled",True)),
@@ -123,7 +130,8 @@ class LocalState:
 
     def get_monitor(self):
         with self.lock:
-            return {"tasks":load_json(self.directory/"tasks.json"),
+            tasks=load_json(self.directory/"tasks.json")
+            return {"tasks":tasks | {"review":review_policy(tasks)},
                     "prices":load_json(self.directory/"prices_config.json")}
 
     def save_monitor(self,data):

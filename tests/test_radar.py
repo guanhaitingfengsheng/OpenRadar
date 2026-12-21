@@ -40,8 +40,9 @@ class RadarTests(unittest.TestCase):
     def test_unverified_date(self):
         item = collect(RAW, "test")
         result = extract(item, AI | {"deadline":"2027-02-15"}, TODAY, [])
-        self.assertEqual(result["status"], "待核实")
-        self.assertEqual(result["deadline"], "")
+        self.assertEqual(result["status"], "可能开放")
+        # The actual source date overrides the model's fabricated date.
+        self.assertEqual(result["deadline"], "2027-01-15")
         self.assertFalse(valid_deadline("2027-01-15", "活动截止：2027年1月15日", "活动截止：2027年1月15日"))
 
     def test_invalid_evidence(self):
@@ -51,7 +52,8 @@ class RadarTests(unittest.TestCase):
     def test_expired(self):
         item = collect(RAW, "test")
         self.assertIsNone(extract(item, AI, "2027-01-16", []))
-        self.assertIsNone(extract(item, AI | {"closed": True}, TODAY, []))
+        self.assertIsNotNone(extract(item, AI | {"closed": True}, TODAY, []))
+        self.assertIsNone(extract(item | {"content":item["content"]+" 报名已结束"}, AI | {"closed": True}, TODAY, []))
 
     def test_preserve_first_seen(self):
         item = extract(collect(RAW, "test"), AI, TODAY, [])

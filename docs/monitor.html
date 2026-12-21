@@ -1,11 +1,13 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OpenRadar | 监控配置</title><link rel="stylesheet" href="style.css"></head>
 <body><main><header><div class="brand"><span class="mark">◉</span><div>OpenRadar<small>个人硬件雷达</small></div></div><span class="timestamp">本机配置</span></header>
-<nav class="nav" aria-label="主导航"><a href="control.html">概览</a><a href="index.html">领板活动</a><a href="price.html">价格追踪</a><a href="monitor.html" aria-current="page">监控配置</a><a href="settings.html">参数设置</a><div class="nav-bottom">OpenRadar <span>v0.7.1</span><br><small>本机运行 · 私密同步</small></div></nav>
+<nav class="nav" aria-label="主导航"><a href="control.html">概览</a><a href="index.html">领板活动</a><a href="price.html">价格追踪</a><a href="monitor.html" aria-current="page">监控配置</a><a href="settings.html">参数设置</a><div class="nav-bottom">OpenRadar <span>v0.8</span><br><small>本机运行 · 私密同步</small></div></nav>
 <section class="intro"><h1>监控配置</h1><p>添加活动搜索任务和比价商品。保存后回到监控中心，一键同步到 GitHub。</p></section>
 <div id="message" class="task-message" role="status">正在加载配置…</div>
 <div class="monitor-tabs" role="tablist"><button id="tabTasks" role="tab" aria-selected="true" aria-controls="taskConfig">活动搜索</button><button id="tabProducts" role="tab" aria-selected="false" aria-controls="productConfig">价格监控</button></div>
 <section class="settings-box" id="taskConfig" role="tabpanel" aria-labelledby="tabTasks"><div class="section-heading"><h2>搜索任务</h2><button id="addTask">＋ 添加任务</button></div><p class="field-help">每行一条搜索词，启用的搜索词合计最多 6 条。</p>
-<div id="tasks"></div><details class="subtle-details"><summary>高级搜索设置</summary><div class="setting-fields">
+<section class="review-settings"><div class="section-heading"><h2>活动审核规则</h2></div>
+<div class="setting-fields"><div class="field"><label for="min_quota">最低公布名额</label><input type="number" id="min_quota" min="1" max="10000" step="1"></div><div class="field"><label class="check"><input type="checkbox" id="include_unknown_quota"> 保留名额未公布或无法确认的活动</label><p class="field-help">明确低于最低名额的活动默认隐藏，且不发送提醒。</p></div></div>
+<p class="field-help">明确过期或报名已关闭的活动自动移除。申请机会仅按公开名额、资格门槛及筛选方式分级，不使用个人资料，也不是实际通过率。</p></section><div id="tasks"></div><details class="subtle-details"><summary>高级搜索设置</summary><div class="setting-fields">
 <div class="field full-field"><label for="keywords">优先关键词（逗号分隔）</label><input id="keywords"></div>
 <div class="field"><label for="max_queries">单次搜索上限（1–6）</label><input type="number" id="max_queries" min="1" max="6"></div><div class="field"><label for="max_results">每词结果数（1–8）</label><input type="number" id="max_results" min="1" max="8"></div>
 <div class="field"><label for="max_classifications">AI 分析上限（0–16）</label><input type="number" id="max_classifications" min="0" max="16"></div>

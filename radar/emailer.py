@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from email.message import EmailMessage
 from pathlib import Path
 from radar.clock import zone
+from radar.review import review_policy, reviewed_items, quota_label
 
 from radar.main import load_json, write_json
 
@@ -109,7 +110,7 @@ def notify(catalog, prices, state, config, today, activity_fresh=False,
     activities = []
     lowered = []
     if activity_fresh and fresh_day(catalog.get("updated_at"), today):
-        for activity in catalog.get("items", []):
+        for activity in reviewed_items(catalog.get("items", []),today,review_policy(catalog),filtered=True):
             if (activity.get("last_seen") != today or activity["id"] in seen
                     or activity.get("deadline") and activity["deadline"] < today):
                 continue
@@ -139,6 +140,7 @@ def notify(catalog, prices, state, config, today, activity_fresh=False,
                 sections.append(
                     f"{item['title']}｜{item.get('status','待核实')}\n"
                     f"申请截止：{item.get('deadline') or '待核实'}\n"
+                    f"名额：{quota_label(item)}｜申请机会：{item.get('opportunity','待评估')}（条件评估，非真实概率）\n"
                     f"{item.get('conditions','待核实')}\n{item['url']}")
         if lowered:
             sections.append(f"达到降价阈值（{len(lowered)} 件）")
